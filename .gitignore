@@ -1,4 +1,8 @@
 firmware/shoto_samoto_bridge/secrets.h
+firmware/shoto_samoto_bridge_ihf6200/secrets.h
+firmware/shoto_samoto_bridge_ils6300/secrets.h
+firmware/samoto_energy_monitor_ihf6200/energy_local.h
+firmware/samoto_energy_monitor_ils6300/energy_local.h
 homeassistant/.env
 homeassistant/Caddyfile
 homeassistant/ha_config/

@@ -1,6 +1,7 @@
 #pragma once
 
-// Arduino IDE: pilih satu profil. PlatformIO sudah memilih dari environment.
+// Sketch bernama per inverter dan PlatformIO sudah memilih profil.
+// Aktifkan satu macro hanya saat memakai sketch umum di Arduino IDE.
 // #define ENERGY_SITE_IHF6200
 // #define ENERGY_SITE_ILS6300
 
@@ -10,6 +11,14 @@
 #define ENERGY_MQTT_PORT 1883
 #define ENERGY_MQTT_USER ""
 #define ENERGY_MQTT_PASSWORD ""
+
+// Mulai komisioning lewat USB dengan semua meter nonaktif.
+#ifndef ENERGY_ENABLE_GRID
+#define ENERGY_ENABLE_GRID 0
+#endif
+#ifndef ENERGY_ENABLE_LOAD
+#define ENERGY_ENABLE_LOAD 0
+#endif
 
 // Isi Voc desain maksimum pada suhu terendah setelah instalasi disetujui teknisi.
 #ifndef ENERGY_ENABLE_PV

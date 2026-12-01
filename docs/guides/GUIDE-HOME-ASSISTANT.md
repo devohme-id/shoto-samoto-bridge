@@ -162,29 +162,24 @@ Gunakan opsi ini **hanya jika** Mini PC sudah menjalankan Ubuntu/Debian untuk ap
    #define MQTT_PASS       "PASSWORD_MQTT_YANG_DIBUAT_DI_BAB_4"
    #define OTA_PASS        "PASSWORD_OTA_OPSIONAL"
    ```
-   *(File `secrets.h` otomatis diabaikan oleh `.gitignore` sehingga kredensial Wi-Fi/MQTT Anda tidak akan ikut ter-upload ke Git.)*
+3. Untuk sketch profil, hubungkan `secrets.h` di folder sketch ke file tersebut. Jika tautan belum ada pada checkout macOS/Linux, jalankan perintah berikut dari root repositori.
+   ```bash
+   ln -s ../shoto_samoto_bridge/secrets.h firmware/shoto_samoto_bridge_ihf6200/secrets.h
+   ln -s ../shoto_samoto_bridge/secrets.h firmware/shoto_samoto_bridge_ils6300/secrets.h
+   ```
+   Ketiga path `secrets.h` diabaikan oleh Git.
 
-### 2. Aktifkan Profil Unit & Mode Home Assistant di `config.h`
-Buka [config.h](../../firmware/shoto_samoto_bridge/config.h). Cukup pilih **profil unit inverter** sebelum klik Upload:
+### 2. Pilih sketch sesuai inverter
 
-- **Untuk ESP32 #1 — Samoto IHF6200 (default aktif, 3-pack):** biarkan default apa adanya (`SITE_PROFILE_IHF6200` aktif):
-  ```cpp
-  #ifndef SITE_PROFILE_ILS6300
-    #define SITE_PROFILE_IHF6200   // Inverter #1: Samoto IHF6200 (default aktif)
-  #endif
-  // #define SITE_PROFILE_ILS6300
-  ```
-  Menghasilkan: `HA_DEVICE_ID = "shoto_ihf6200"`, `HA_SITE_NAME = "PLTS Samoto IHF6200"`, `MQTT_TOPIC_PREFIX = "shoto_bridge/ihf6200"`.
+| Inverter | Sketch Arduino IDE | Client ID | Topik MQTT |
+|---|---|---|---|
+| IHF6200 | [shoto_samoto_bridge_ihf6200.ino](../../firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_ihf6200_esp32` | `shoto_bridge/ihf6200` |
+| ILS6300 | [shoto_samoto_bridge_ils6300.ino](../../firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_ils6300_esp32` | `shoto_bridge/ils6300` |
 
-- **Untuk ESP32 #2 — Samoto ILS6300 (2-pack Shoto BMS saat ini):** cukup buka komentar baris `#define SITE_PROFILE_ILS6300`:
-  ```cpp
-  #define SITE_PROFILE_ILS6300  // Inverter #2: Samoto ILS6300
-  ```
-  Menghasilkan: `HA_DEVICE_ID = "shoto_ils6300"`, `HA_SITE_NAME = "PLTS Samoto ILS6300"`, `MQTT_TOPIC_PREFIX = "shoto_bridge/ils6300"`.
+Kedua folder sketch memakai symlink ke sumber bersama. Gunakan struktur folder repositori pada filesystem yang mendukung symlink. Biarkan baris `#define SITE_PROFILE_ILS6300` di [config.h](../../firmware/shoto_samoto_bridge/config.h) dalam keadaan dikomentari. Sketch ILS6300 mengaktifkannya sendiri. Jika baris pernah diaktifkan manual, kompilasi sketch IHF6200 akan berhenti agar board IHF6200 tidak ter-flash sebagai ILS6300.
 
 > [!IMPORTANT]
-> **Kedua ESP32 berbagi broker Mosquitto & file `secrets.h` yang sama persis tanpa bentrok!**  
-> Karena `client_id` MQTT (`shoto_ihf6200_esp32` vs `shoto_ils6300_esp32`), `MQTT_TOPIC_PREFIX` (`shoto_bridge/ihf6200` vs `shoto_bridge/ils6300`), hostname OTA, serta seluruh **`212` Entity ID** di Home Assistant otomatis terisolasi per profil.
+> Kedua profil memakai broker dan kredensial yang sama. Profil membedakan Client ID, topik MQTT, hostname OTA, serta 212 entitas Home Assistant per inverter. Jalankan satu bridge online per profil.
 >
 > **Catatan Setup Inverter #2 (`ILS6300` + 2 Pack Shoto BMS):**
 > - Dengan `DYNAMIC_PACK_DISCOVERY = true`, bridge otomatis mendeteksi **2 pack online (`200 Ah`)** dan mengirim limit aman `CVL = 53.6 V`, `DVL = 46.0 V`, `CCL = 60.0 A` (`30 A/pack`), `DCL = 100.0 A` (`50 A/pack`), serta otomatis naik jika kelak ditambah ke 3–4 pack.
@@ -193,9 +188,8 @@ Buka [config.h](../../firmware/shoto_samoto_bridge/config.h). Cukup pilih **prof
 ### 3. Install Library & Flash Firmware
 - **Jika memakai Arduino IDE 2.x:**
   1. Buka **Library Manager** (`Ctrl+Shift+I` / `Cmd+Shift+I`), cari **`PubSubClient`** by Nick O'Leary → **Install**.
-  2. Buka [shoto_samoto_bridge.ino](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino).
-  3. Untuk ESP32 #1 (`IHF6200`) biarkan `config.h` default; untuk ESP32 #2 (`ILS6300`) uncomment `#define SITE_PROFILE_ILS6300`.
-  4. Pilih Board `ESP32 Dev Module` *(atau `ESP32S3 Dev Module` jika pakai Waveshare S3)* dan Port USB ESP32 → klik **Upload**.
+  2. Buka file `.ino` sesuai inverter dari tabel. Pilih **ESP32 Dev Module** untuk ESP32 DevKit. Untuk Waveshare S3, pilih **ESP32S3 Dev Module** dan ikuti [konfigurasi board Waveshare](GUIDE-B-WAVESHARE.md).
+  3. Pilih port USB ESP32 target, klik **Verify**, lalu **Upload**.
 - **Jika memakai PlatformIO (tidak perlu edit `config.h`):**
   ```bash
   cd firmware/shoto_samoto_bridge
@@ -218,11 +212,29 @@ Pada Serial Monitor 115200 baud, baris `[HA MQTT] Connected to 192.168.10.250:18
 
 **Jika hanya perangkat IHF6200 yang muncul**, periksa apakah status `shoto_bridge/ihf6200/status` berulang kali berubah `offline → online` dan apakah `uptime_s` di `shoto_bridge/ihf6200/diag` bergantian antara dua rangkaian nilai. Pada 27 November 2026, pola ini terjadi setelah ESP32 kedua ditambahkan. Broker menerima 212 konfigurasi IHF6200 dan tidak menerima konfigurasi ILS6300. Kedua ESP32 memakai profil default yang membentuk client ID `shoto_ihf6200_esp32` dan satu identitas discovery. Broker memutus sesi lama ketika klien dengan ID yang sama masuk.
 
-Upload ulang hanya ESP32 kedua dengan `SITE_PROFILE_ILS6300` di Arduino IDE atau environment PlatformIO berakhiran `_ils6300`. Gunakan satu integrasi MQTT yang sudah berjalan. Setelah upload, verifikasi dua topik status yang berbeda, kedua perangkat di **MQTT → Devices**, dan telemetri bank masing-masing.
+Upload ulang hanya ESP32 kedua dengan sketch `shoto_samoto_bridge_ils6300.ino` di Arduino IDE atau environment PlatformIO berakhiran `_ils6300`. Gunakan satu integrasi MQTT yang sudah berjalan. Setelah upload, verifikasi dua topik status yang berbeda, kedua perangkat di **MQTT → Devices**, dan telemetri bank masing-masing.
 
 **Hasil setelah upload ulang, 27 November 2026.** ESP32 Dev Kit kedua memakai build `-DSITE_PROFILE_ILS6300`. Broker mengirim ulang 212 konfigurasi retained untuk setiap ID dan kedua topik status tetap `online` selama observasi 32 detik. IHF6200 mengirim data bank valid dengan tiga pack. ILS6300 mengirim telemetri `packs=0`, `valid=false`. Serial `diag` juga mencatat `bat_ok=0` dan inverter `rx=0`. Discovery ILS6300 sudah tersedia meski jalur RS485 belum menghasilkan telemetri atau polling.
 
 Untuk pemeriksaan RS485 sesudah pack dipasang, cek `[PACK+]` untuk alamat 1 dan 2 pada ILS6300 serta `[BAT TBD_BINARY] packs=2 valid=YES`. Perintah Serial `diag` memperlihatkan apakah polling inverter berjalan (`63H/61H/62H`, `inhibit=0`, `mtxMiss=0`). Discovery tetap dapat dikirim sebelum baterai dan inverter berkomunikasi.
+
+**Jika IHF6200 bergantian 3 dan 0 pack saat kedua perangkat sudah terdaftar**, cek **ESP32 IP Address**, **Inverter Mode**, dan **Bank Valid** pada Activity HA. Pada 28 November 2026, satu entitas IP IHF6200 berganti antara `192.168.31.137` dengan `IDLE_OTHER` dan `192.168.31.141` dengan `PYL_FULL`. Cocokkan alamat yang tidak diharapkan dengan MAC pada lease DHCP dan cek Client ID di log Mosquitto sebelum memilih board untuk upload ulang. Gunakan log broker untuk membedakan dua klien yang saling memutus sesi dari dua klien dengan ID berbeda yang memakai topik sama. [Laporan kejadian IHF6200](../reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md)
+
+### 5. Ganti ESP32 pada ILS6300
+
+Satu sketch mendukung dua profil build dan satu ESP32 melayani satu inverter. Gunakan satu publisher MQTT aktif per profil. Home Assistant mengikuti `HA_DEVICE_ID` dan `unique_id` discovery, sehingga pengganti ILS6300 mengambil identitas perangkat dan entitas ILS6300 yang sudah terdaftar.
+
+| Profil yang terpasang di spare saat tiga board menyala | Sesi bridge yang berebut | Perangkat HA yang tampil |
+|---|---|---|
+| Default IHF6200 | IHF6200 lama dan spare memakai `shoto_ihf6200_esp32` | IHF6200 dan ILS6300 |
+| ILS6300 | ILS6300 lama dan spare memakai `shoto_ils6300_esp32` | IHF6200 dan ILS6300 |
+
+Mosquitto mengganti sesi lama dengan sesi baru yang memakai Client ID sama. Firmware mencoba menyambung ulang, sehingga kedua board bisa bergantian memutus sesi satu sama lain. Baris `[HA MQTT] Connected` menunjukkan koneksi berhasil pada saat itu. Pesan tersebut tidak menampilkan profil.
+
+1. Matikan spare yang memakai profil default. Catat **Bridge Mode**, **Dynamic Pack Discovery**, dan batas kebijakan pada View 4 ILS6300 lama. Pengaturan runtime berada di NVS masing-masing board.
+2. Siapkan spare dengan profil ILS6300 dan pastikan spare belum bisa mencapai broker selama ILS6300 lama masih online. Di Arduino IDE, buka [shoto_samoto_bridge_ils6300.ino](../../firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino). Di PlatformIO, pilih environment `diy_esp32_wroom32_ils6300` untuk ESP32 DevKit biasa, atau `waveshare_esp32s3_ils6300` untuk Waveshare S3. Pilih port USB spare dengan mencocokkan port yang muncul saat board dicolok.
+3. Pada jadwal pemeliharaan ILS6300, matikan bridge ILS6300 lama dan lepaskan dari kedua jalur RS485. Pada penggantian DevKit dengan DevKit, pertahankan jalur **BAT** ke BMS pada TX17/RX16 dan **INV** ke inverter pada TX26/RX27. Pindahkan sambungan dalam keadaan tanpa daya, lalu nyalakan hanya pengganti untuk ILS6300. Pertahankan board lama dalam keadaan mati agar siap dipasang kembali bila verifikasi gagal.
+4. Di HA, periksa `shoto_bridge/ils6300/status`, `/diag` dan `/bank`. Pastikan `online`, satu IP dengan uptime bertambah, `PYL_FULL` ketika polling inverter berjalan, serta `packs=2` dan `valid=true` untuk bank ILS6300 saat ini. Cocokkan kebijakan di View 4, lalu pastikan IHF6200 tetap melaporkan 3 pack valid di topiknya. Bila kembali ke board lama, matikan dan lepaskan pengganti sebelum menyalakan board lama.
 
 ---
 
@@ -268,6 +280,8 @@ Agar monitoring **IHF6200** dan **ILS6300** terpisah rapi di menu sidebar Home A
 ### Rencana dashboard PV, beban, dan PLN untuk dua inverter
 
 Untuk pemasangan meter PZEM-004T dan PZEM-017, gunakan [panduan paket monitor energi](GUIDE-SAMOTO-ENERGY.md). Paket ini memasang dashboard **Energi IHF6200** dan **Energi ILS6300** secara terpisah. Rencana di bawah mencakup ringkasan lintas inverter dan pembacaan langsung telemetri MPPT melalui inverter.
+
+XY-K485 auto-direction digunakan untuk uji meja RS485 PZEM-017. Pemasangan pada string PV memakai isolasi yang disetujui teknisi. Header PZEM-004T V3.0 memakai UART TTL dengan catu komunikasi 5 V. [Tahap 3 dan 4](GUIDE-SAMOTO-ENERGY.md#tahap-3--pasang-dan-uji-pzem-017-untuk-pv)
 
 Tambahkan dashboard **PLTS Ringkasan** di Home Assistant untuk membandingkan IHF6200 dan ILS6300 dalam satu layar. Hubungkan masing-masing kolom ke dashboard detail yang sudah ada. Tambahkan data inverter ke view **Overview & Power Flow** setelah sumber angkanya tervalidasi. View Packs, EEPROM dan diagnostik tetap menjadi tempat pemeriksaan BMS.
 
@@ -350,6 +364,32 @@ Samoto mencantumkan input PV maksimum **500 V DC pada IHF6200** dan **245 V DC p
 | Acrel PZ72L-DE | Minta penawaran | Kandidat panel-mount hingga 1000 V DC dengan Modbus, sensor arus yang cocok, dan enclosure yang sesuai. Stok marketplace Indonesia belum terverifikasi. [Panduan pemilihan Acrel](https://www.acrel-electric.ke/uploads/file/energy-meter-module-selection-for-ev-charger.pdf) |
 
 **Urutan belanja.** Pasang pengukuran impor PLN dahulu. Untuk PV, gunakan data MPPT inverter dan pilot koneksi IHF6200 sebelum memesan adaptor kedua. Jika ILS6300 hanya menawarkan data di LCD dan dibutuhkan rekaman PV otomatis, minta penawaran meter DC industri beserta sensor arus dan instalasinya. Integrasi panel AC dan PV tetap mengikuti rencana telemetri baca-saja per unit.
+
+### Pilihan mikrokontroler untuk empat jalur UART
+
+Untuk satu IHF6200 atau satu ILS6300, wiring saat ini membagi empat jalur serial ke dua board. ESP32 bridge memakai dua XY-K485 untuk Shoto dan Samoto. ESP32 monitor memakai RS485 9600 8N2 untuk PZEM-017 PV dan UART TTL 9600 8N1 dengan level sesuai untuk PZEM-004T V3.0 PLN. Tabel belanja di bawah membandingkan pilihan jika keempat jalur dipindahkan ke satu controller. Konsol debug di luar empat jalur tersebut. AC OUT akan menjadi jalur kelima jika ditambahkan. [Panduan wiring meter](GUIDE-SAMOTO-ENERGY.md)
+
+Untuk satu dashboard, pakai entitas dari kedua ESP32 yang sudah ada. Jika ingin satu entri perangkat MQTT per inverter, samakan `device.identifiers` pada konfigurasi Discovery bridge, Discovery monitor energi, dan paket YAML meter untuk inverter itu. Pertahankan `unique_id` sensor, topik data, serta `client_id` dan status koneksi terpisah bagi tiap ESP32. Contoh identitas perangkat adalah `shoto_ihf6200` dan `shoto_ils6300`. Satu dashboard bisa menampilkan kedua perangkat inverter. [Home Assistant MQTT device configuration](https://www.home-assistant.io/integrations/mqtt/#mqtt-device-configuration)
+
+Harga berikut adalah acuan listing yang ditemukan pada 30 November 2026. Total memakai harga board dan modul yang disebutkan, di luar ongkir, catu, box, meter dan antarmuka listrik. Konfirmasi varian dan stok saat checkout.
+
+| Board atau kombinasi | Jalur serial dan jaringan | Harga acuan dan listing |
+|---|---|---|
+| Dua ESP32 DevKit existing | Dua UART untuk bridge, dua untuk meter. Wi-Fi pada tiap ESP32. | Rp0 tambahan jika keduanya sudah tersedia. [ESP32 DevKit cadangan Rp70.500 di Shopee](https://shopee.co.id/ESP32-ESP-32-DOIT-WIFI-BLUETOOTH-IOT-ESP-32S-DEVELOPMENT-BOARD-i.295531336.19393975406) |
+| ESP32 existing + RP2040-Zero | ESP32 menangani Shoto dan Samoto, RP2040 memakai dua UART hardware untuk PV dan PLN. ESP32 mengambil hasil ukur lewat SPI atau I²C dan menerbitkannya lewat Wi-Fi. Perlu firmware di masing-masing chip. | Rp40.000–45.500 tambahan. [RP2040-Zero di Shopee](https://shopee.co.id/Raspberry-Pi-Pico-RP2040-Zero-Microcontroller-Dual-Core-Cortex-M0-i.1555409167.51361226774) · [Datasheet RP2040](https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf) |
+| Raspberry Pi Pico W | Dua UART hardware dan dua UART lewat PIO. Wi-Fi bawaan dan log lewat USB. Perlu porting bridge dan validasi PIO untuk framing meter, termasuk 8N2 untuk PV jika ditempatkan di PIO. | Rp179.000. [Pico W di Shopee](https://shopee.co.id/Raspberry-Pi-Pico-W-with-RP2040-Chip-Built-in-WIFI-Bluetooth-i.27159748.42822935202) · [Datasheet Pico W](https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf) · [Contoh PIO dari Raspberry Pi](https://github.com/raspberrypi/pico-examples/tree/master/pio) |
+| ESP32-S3 DevKitC + SC16IS750 | Tiga UART internal dan satu UART melalui SPI/I²C. Tempatkan Shoto, Samoto dan PV pada UART internal, serta PLN pada SC16IS750. Gunakan port USB native untuk log dan verifikasi pin yang tersedia pada board pilihan. | Rp203.400–208.400. [ESP32-S3 Rp99.000–104.000 di Shopee](https://shopee.co.id/ESP32-S3-DevKitC-N16R8-Board-USB-TYPE-C-WiFi-Bluetooth-16MB-Flash-8MB-PSRAM-untuk-Arduino-IOT-i.1773529661.51768247365) · [SC16IS750 Rp104.400 di Shopee](https://shopee.co.id/Modul-UART-SC16IS750-I2C-SPI-Interface-Kontrol-Industrial-Arduino-IoT-i.503830089.44378958881) · [Espressif](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/serial.html#uart-availability) · [NXP](https://www.nxp.com/products/interfaces/ic-spi-i3c-interface-devices/bridges/single-uart-with-ic-bus-spi-interface-64-bs-of-transmit-and-receive-fifos-irda-sir-built-in-support:SC16IS740_750_760) |
+| ESP32 existing + SC16IS752 | Dua UART internal bridge dan dua UART meter dari satu expander SPI/I²C. UART0 tetap tersedia untuk log. [Wiring WROOM-32 dan SC16IS752](../diagrams/samoto-four-uart-sc16is752.svg) | Harga modul siap pakai di marketplace Indonesia belum terverifikasi. [Datasheet SC16IS752](https://www.nxp.com/docs/en/data-sheet/SC16IS752_SC16IS762.pdf) |
+| ESP32 WROOM-32 existing + dua SC16IS750 | Alternatif jika SC16IS752 sulit didapat. Satu modul melayani PV, satu modul melayani PLN. Pertahankan dua UART hardware bridge dan UART0 untuk Serial Monitor. Pakai alamat berbeda pada satu bus I²C, dua bus I²C untuk modul beralamat tetap sama, atau chip select terpisah jika memakai SPI. | Rp208.800 tambahan untuk dua modul. [SC16IS750 Rp104.400 per modul di Shopee](https://shopee.co.id/Modul-UART-SC16IS750-I2C-SPI-Interface-Kontrol-Industrial-Arduino-IoT-i.503830089.44378958881) · [Datasheet SC16IS750](https://www.nxp.com/docs/en/data-sheet/SC16IS740_750_760.pdf) |
+| STM32F407VET6 + ESP32 existing | STM32 menyediakan empat USART dan dua UART. Cek jalur pin yang diekspos oleh board. ESP32 menangani Wi-Fi dan MQTT. Perlu porting bridge serta komunikasi antarchip. | Rp200.000–294.000 untuk board STM32. [Shopee Rp200.000](https://shopee.co.id/STM32F407VET6-Cortex-M4-ARM-Learning-Board-i.16973105.57750950579) · [Shopee Rp294.000](https://shopee.co.id/STM32F407VET6-Cortex-M4-STM32-Development-Board-i.14439227.2298070653) · [STMicroelectronics](https://www.st.com/en/microcontrollers-microprocessors/stm32f407ve.html) |
+| Mega 2560 R3 + ESP8266 onboard | Empat UART ATmega2560. Verifikasi DIP dan jalur internal. Jika ESP8266 memakai salah satu UART ATmega, gunakan link SPI atau I²C berlevel sesuai untuk menyediakan empat port ke perangkat. Cek juga konflik Serial0 dengan USB. | Rp226.677–235.862. [Mega Wi-Fi di Shopee](https://shopee.co.id/Arduinoo-Mega2560-R3-Built-in-IOT-Wifi-ESP8266-32MB-Wemos-NodemcuBoard-i.292092948.17988216850) · [Arduino Mega 2560](https://docs.arduino.cc/hardware/mega-2560/) |
+| Waveshare ESP32-P4-WIFI6-DEV-KIT | Lima UART utama pada P4 dan Wi-Fi dari C6 onboard via SDIO. Periksa pin yang tersedia dan port firmware untuk target P4. | Rp493.500. [ESP32-P4 di Shopee](https://shopee.co.id/ESP32-P4-WIFI6-DEV-KIT-High-Performance-Development-Board-Based-On-ESP32-P4-and-ESP32-C6-i.14439227.45911117593) · [Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-DEV-KIT) · [Espressif](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/serial.html#uart-availability) |
+
+ESP32-S31 punya empat UART utama dan Wi-Fi pada satu chip. Listing lokal yang ditemukan adalah kit multimedia preorder sekitar Rp3.033.000 untuk Korvo-1. Kit ESP-Mosaico tercantum Rp2.575.000–3.418.000, bergantung pada varian. Ketersediaan board S31 low budget belum terverifikasi. [Datasheet ESP32-S31](https://documentation.espressif.com/esp32-s31_datasheet_en.pdf) · [Korvo-1 di Shopee](https://shopee.co.id/ESP32-S31-Korvo-1-Development-Board-Espressif-System-AI-Intelligent-Multimedia-Development-i.1732620885.42883128189) · [ESP-Mosaico di Shopee](https://shopee.co.id/Espressif-ESP-Mosaico-Kit-Pengembangan-AI-Coding-ESP32-S31-Smart-Kit-ESPM1-ESPM-i.31265547.50571892669)
+
+Untuk satu MCU per inverter, pilih ESP32-S3 dengan SC16IS750. SC16IS750 adalah periferal UART yang dikonfigurasi oleh ESP32-S3 lewat SPI/I²C. Satu firmware perlu mengintegrasikan fungsi bridge dan monitor meter. Pilih board dengan jalur USB native untuk log sehingga tiga UART internal dapat melayani perangkat. Uji di meja sebelum pindah ke inverter. Polling meter, termasuk timeout PZEM, harus bisa gagal tanpa menghambat respons bridge. Verifikasi timing balasan inverter, `INHIBIT` saat data BMS kedaluwarsa, dan reconnect MQTT sebelum menguji di panel. [USB native ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v5.3.1/esp32s3/get-started/establish-serial-connection.html)
+
+Jika perlu mempertahankan board serta pin bridge WROOM-32, dua SC16IS750 memberi jumlah UART yang sama dengan satu SC16IS752. Periksa foto dan skema breakout untuk memastikan akses ke konfigurasi alamat A0/A1 atau ke pin SPI/CS. Firmware gabungan harus mengakses dua instans SC16IS750 dan mempertahankan framing PZEM-017 9600 8N2 serta PZEM-004T 9600 8N1. Kedua modul menyediakan UART TTL di sisi meter. Gunakan antarmuka RS485 untuk PZEM-017 dan level TTL yang sesuai untuk PZEM-004T.
 
 ### Daftar Lengkap Parameter yang Tampil
 
@@ -484,6 +524,9 @@ Install aplikasi **Home Assistant** dari Play Store / App Store di HP Anda:
 | Semua sensor Shoto di HA bertuliskan **`Unavailable`** | ESP32 belum terhubung ke Wi-Fi 2.4 GHz atau user/password Mosquitto salah | Cek Serial Monitor ESP32 (`115200 baud`): lihat pesan `[HA MQTT]`. Pastikan SSID Wi-Fi adalah **2.4 GHz** (bukan 5 GHz saja) dan user `shoto_bridge` cocok. |
 | WebSocket error / dashboard di IP Publik muter terus tidak mau load | **WebSockets Support** di Nginx Proxy Manager belum dicentang | Edit Proxy Host di NPM → aktifkan **Websockets Support = ON** → Save. |
 | Terkunci sendiri dari HP saat salah ketik password | Fitur `ip_ban_enabled: true` memblokir IP setelah 5× gagal | Buka `/config/ip_bans.yaml` dari terminal/File Editor di LAN, hapus entri IP terkait, lalu restart Home Assistant. |
+| Ping LAN ke HAOS timeout dan akses pulih setelah Enter pada konsol VirtualBox | Status VM/guest dan koneksi Bridged perlu diperiksa saat kejadian | Bandingkan ping host, HAOS, dan gateway. Catat status VM dan uji Observer `:4357` sebelum Enter. [Prosedur diagnosis freeze VirtualBox](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md) |
+| Konsol menampilkan `systemd-logind.service: Watchdog timeout (limit 3min)` dan `systemd-journal` berhenti abnormal | Layanan sistem HAOS ikut terganggu. Periksa kemungkinan stall VM, I/O disk dan OOM | Ambil journal pada timestamp monotonic yang terlihat. Cocokkan dengan `VBox.log` dan log Windows. [Perintah pengambilan log](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md#ambil-log-boot-yang-memuat-kejadian) |
+| Kartu IHF6200 menampilkan INHIBIT, alasan `NONE`, dan 0/4 pack | Kartu dipicu oleh `bank_valid=off`. Field `inh` menyimpan alasan terakhir. | Cocokkan `bank_valid` dan `bank_pack_count` di Developer Tools dengan payload `shoto_bridge/ihf6200/bank`. Gunakan `diag` dan `63H` untuk menilai pembatasan di inverter. [Laporan dan bukti live](../reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md) |
 
 ---
 

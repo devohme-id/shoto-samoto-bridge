@@ -2,6 +2,15 @@
 
 Bridge ESP32 yang membaca BMS baterai Shoto dan menerjemahkan telemetrinya ke protokol Pylontech untuk inverter Samoto. Integrasi Home Assistant tersedia melalui MQTT.
 
+## Pilih sketch bridge sebelum flashing
+
+| Inverter | Buka di Arduino IDE | Topik MQTT |
+|---|---|---|
+| IHF6200 | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` |
+| ILS6300 | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` |
+
+Pilih sketch sesuai inverter dan port sesuai ESP32 yang akan di-flash. Kedua sketch memakai implementasi bridge yang sama dari folder `firmware/shoto_samoto_bridge` melalui symlink. Simpan struktur folder repositori dan gunakan satu bridge online per inverter. [Persiapan kredensial dan langkah flashing](docs/guides/GUIDE-HOME-ASSISTANT.md#bab-5-konfigurasi--flash-firmware-esp32-bridge-mode-home-assistant)
+
 ## Mulai dari sini
 
 | Jika ingin… | Buka |
@@ -11,7 +20,7 @@ Bridge ESP32 yang membaca BMS baterai Shoto dan menerjemahkan telemetrinya ke pr
 | Merakit Waveshare ESP32-S3 | [Panduan Waveshare](docs/guides/GUIDE-B-WAVESHARE.md) |
 | Menguji bridge dengan UNO R3 WiFi (ATmega328P + ESP8266) | [Panduan UNO R3 WiFi](docs/guides/GUIDE-UNO-R3-WIFI.md) |
 | Menyiapkan MQTT dan dashboard | [Panduan Home Assistant](docs/guides/GUIDE-HOME-ASSISTANT.md) |
-| Mengukur PLN, PV, beban, dan aliran daya baterai | [Panduan monitor energi PZEM](docs/guides/GUIDE-SAMOTO-ENERGY.md) · [Diagram kedua inverter](docs/diagrams/samoto-energy-pzem.svg) |
+| Mengukur PLN, PV, beban, dan aliran daya baterai | [Panduan monitor energi PZEM](docs/guides/GUIDE-SAMOTO-ENERGY.md) · [Wiring aktual dua ESP32](docs/diagrams/samoto-energy-pzem.svg) · [Opsi PLN dua XY-K485](docs/diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg) · [Beban AC OUT satu XY-K485](docs/diagrams/samoto-energy-pzem-004t-xy-k485.svg) · [PZEM-017](docs/diagrams/samoto-energy-pzem-017.svg) |
 | Mencari kode error, pinout, atau perintah serial | [Wiki offline](docs/WIKI-SHOTO-SAMOTO.html) · [Glosarium](docs/GLOSSARY.md) |
 | Melihat temuan lapangan dan status verifikasi | [Konteks proyek](PROJECT_CONTEXT.md) · [Laporan troubleshooting 3-pack](docs/reports/ISSUE_REPORT_2026-11-24.md) |
 
@@ -21,12 +30,16 @@ Unduh atau clone repositori, lalu buka Wiki HTML di browser untuk memakai pencar
 
 ## Monitor energi IHF6200 dan ILS6300
 
-Satu [ESP32 monitoring](firmware/samoto_energy_monitor/) per inverter membaca dua PZEM-004T V3.0 100 A untuk **PLN masuk** dan **beban keluar**. Setiap meter AC menyediakan V, A, W, Hz, faktor daya, dan kWh. PZEM-017 menyediakan V, A, W, serta kWh PV jika string memenuhi batas pemasangan. Home Assistant memakai telemetri MQTT bridge Shoto untuk SOC, tegangan dan arah daya baterai.
+Mulai dari satu [ESP32 monitoring](firmware/samoto_energy_monitor/) per inverter dengan USB saja. MQTT Discovery mendaftarkan konektivitas sebelum pemasangan dashboard dan meter. Setelah dashboard lulus, pasang PZEM-017 untuk **PV** dan PZEM-004T V3.0 100 A untuk **PLN masuk**. GPIO32/33 dicadangkan untuk tahap beban. Home Assistant memakai telemetri bridge Shoto untuk SOC, tegangan dan arah daya baterai. [Urutan komisioning dan kriteria lulus](docs/guides/GUIDE-SAMOTO-ENERGY.md#komisioning-bertahap)
 
-| Inverter | Profil ESP32 | Paket Home Assistant | Dashboard |
+| Inverter | Sketch Arduino IDE | Paket Home Assistant | Dashboard |
 |---|---|---|---|
-| IHF6200 | [`energy_ihf6200`](firmware/samoto_energy_monitor/profiles/ihf6200.h) | [Paket IHF6200](homeassistant/packages/samoto_energy_ihf6200.yaml) | [Energi IHF6200](homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) |
-| ILS6300 | [`energy_ils6300`](firmware/samoto_energy_monitor/profiles/ils6300.h) | [Paket ILS6300](homeassistant/packages/samoto_energy_ils6300.yaml) | [Energi ILS6300](homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) |
+| IHF6200 | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | [Paket IHF6200](homeassistant/packages/samoto_energy_ihf6200.yaml) | [Energi IHF6200](homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) |
+| ILS6300 | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | [Paket ILS6300](homeassistant/packages/samoto_energy_ils6300.yaml) | [Energi ILS6300](homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) |
+
+Pilih sketch monitor sesuai inverter dan isi `energy_local.h` di folder sketch tersebut. Pemilihan profil sudah dilakukan oleh sketch. [Pengaturan Arduino IDE dan PlatformIO](docs/guides/GUIDE-SAMOTO-ENERGY.md#c-build-dan-instal-firmware)
+
+Untuk tahap 3, XY-K485 auto-direction dipetakan pada uji meja PZEM-017 dengan GPIO23 kosong. Gunakan jalur RS485 terisolasi yang sesuai untuk panel PV. Kanal PZEM-004T PLN memakai UART TTL di header meter. [Uji meja XY-K485](docs/diagrams/samoto-energy-pzem-017-xy-k485.svg) · [Panel PV](docs/diagrams/samoto-energy-pzem-017.svg) · [PLN dua XY-K485](docs/diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg)
 
 Masing-masing dashboard memiliki tampilan **Langsung** dan **Energi** dengan total serta rekap harian, bulanan, dan tahunan untuk PLN, PV, dan beban. Ikuti [panduan pemasangan](docs/guides/GUIDE-SAMOTO-ENERGY.md) untuk provisioning, penambahan paket HA, dan komisioning.
 

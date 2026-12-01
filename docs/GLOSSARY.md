@@ -164,8 +164,10 @@
 
 | Istilah | Arti dalam proyek |
 |---|---|
-| **PZEM-004T V3.0 100 A dan CT** | Meter AC satu fase. CT membaca arus pada satu konduktor fase. Tegangan acuan dan arus berasal dari sirkuit yang sama. Dua meter mengukur input PLN dan output inverter secara independen. |
+| **PZEM-004T V3.0 100 A dan CT** | Meter AC satu fase dengan header UART TTL pasif `5V/RX/TX/GND`. CT membaca arus pada satu konduktor fase. Tegangan acuan dan arus berasal dari sirkuit yang sama. Jika jalur komunikasi memakai RS485, konverter sisi meter mengembalikan sinyal ke UART TTL. [Contoh beban AC OUT](diagrams/samoto-energy-pzem-004t-xy-k485.svg) |
 | **PZEM-017 dan shunt** | Meter DC RS485 berating 300 V. Shunt menghasilkan jatuh tegangan kecil yang proporsional dengan arus. Firmware memakai konfigurasi shunt 100 A dan memeriksanya lewat register holding `0x0003`. |
+| **XY-K485 auto-direction** | Konverter UART TTL ke RS485 A/B dengan kontrol arah otomatis. Pada uji meja PZEM-017, TX26 dan RX27 terhubung ke fungsi input/output modul, sedangkan GPIO23 kosong. Modul pada bridge ini non-isolated. |
+| **Catu komunikasi PZEM-017** | Catu 5 V eksternal pada terminal port RS485. Jika tegangan ukur di bawah 7 V, meter juga memerlukan catu kerja independen melalui micro-USB sesuai manual. |
 | **PV, MPPT dan Voc** | PV adalah sumber panel surya. MPPT mengatur titik operasi panel. Voc adalah tegangan saat rangkaian terbuka. Voc maksimum desain, termasuk koreksi suhu terendah, dipakai untuk menentukan kelayakan meter. |
 | **Impor PLN** | Energi yang diukur pada cabang masuk inverter. Pengukuran total rumah memerlukan meter pada titik masuk utama. |
 | **Beban inverter** | Daya atau energi AC pada keluaran yang dipasangi meter. Energi beban dapat berasal dari PLN, PV, atau baterai. |
@@ -173,5 +175,6 @@
 | **Charge/discharge bertanda** | Arus dan daya bank Shoto positif saat mengisi dan negatif saat melepas energi. Dashboard menampilkan besar daya masing-masing arah serta status Idle ketika daya nol. |
 | **Counter Wh dan Utility Meter** | Meter menyimpan pembacaan kumulatif Wh. Paket HA mengekspornya sebagai kWh dan memakai Utility Meter untuk rekap harian, bulanan, dan tahunan menurut zona waktu HA. |
 | **Unavailable** | Data terkini gagal dibaca, kedaluwarsa, atau sumber offline. Status ini berbeda dari pengukuran sah bernilai nol. |
+| **Entitas konektivitas monitor** | Binary sensor MQTT Discovery yang membaca `online` atau `offline` dari topik status ESP32. Bisa diuji dengan USB saja. Paket YAML menambahkan sensor pengukuran pada perangkat yang sama. |
 
 [Panduan monitor energi](guides/GUIDE-SAMOTO-ENERGY.md) · [Diagram wiring data](diagrams/samoto-energy-pzem.svg)

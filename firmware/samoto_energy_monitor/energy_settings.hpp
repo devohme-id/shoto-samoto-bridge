@@ -7,16 +7,27 @@
 #include "energy_local.example.h"
 #endif
 
-#if defined(ENERGY_SITE_IHF6200) == defined(ENERGY_SITE_ILS6300)
-#error "Select exactly one ENERGY_SITE profile in energy_local.h or the build flags"
+// Konfigurasi lokal dari versi sebelumnya belum memiliki sakelar meter AC.
+#ifndef ENERGY_ENABLE_GRID
+#define ENERGY_ENABLE_GRID 0
 #endif
-#if defined(ENERGY_SITE_IHF6200)
+#ifndef ENERGY_ENABLE_LOAD
+#define ENERGY_ENABLE_LOAD 0
+#endif
+
+#if defined(ENERGY_SITE_IHF6200) && defined(ENERGY_SITE_ILS6300)
+#error "Both ENERGY_SITE profiles are active. With a named sketch or PlatformIO, leave both ENERGY_SITE lines commented in energy_local.h."
+#elif !defined(ENERGY_SITE_IHF6200) && !defined(ENERGY_SITE_ILS6300)
+#error "No ENERGY_SITE profile selected. In Arduino IDE, open samoto_energy_monitor_ihf6200.ino or samoto_energy_monitor_ils6300.ino."
+#elif defined(ENERGY_SITE_IHF6200)
 #include "profiles/ihf6200.h"
 #else
 #include "profiles/ils6300.h"
 #endif
 
+static_assert(ENERGY_ENABLE_GRID == 0 || ENERGY_ENABLE_GRID == 1, "ENERGY_ENABLE_GRID must be 0 or 1");
 static_assert(ENERGY_ENABLE_PV == 0 || ENERGY_ENABLE_PV == 1, "ENERGY_ENABLE_PV must be 0 or 1");
+static_assert(ENERGY_ENABLE_LOAD == 0 || ENERGY_ENABLE_LOAD == 1, "ENERGY_ENABLE_LOAD must be 0 or 1");
 static_assert(!ENERGY_ENABLE_PV ||
               (ENERGY_PV_DESIGN_VOC_V > 0 && ENERGY_PV_DESIGN_VOC_V < 300 &&
                ENERGY_PV_DESIGN_VOC_V <= kInverterPvMaxV),
@@ -28,8 +39,8 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 
 constexpr int8_t kGridRx = 16;
 constexpr int8_t kGridTx = 17;
-constexpr int8_t kLoadRx = 27;
-constexpr int8_t kLoadTx = 26;
-constexpr int8_t kPvRx = 32;
-constexpr int8_t kPvTx = 33;
+constexpr int8_t kPvRx = 27;
+constexpr int8_t kPvTx = 26;
 constexpr int8_t kPvDirection = 23;
+constexpr int8_t kLoadRx = 32;
+constexpr int8_t kLoadTx = 33;

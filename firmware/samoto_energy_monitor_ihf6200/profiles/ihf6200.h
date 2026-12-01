@@ -1,0 +1,1 @@
+../../samoto_energy_monitor/profiles/ihf6200.h

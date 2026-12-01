@@ -38,15 +38,18 @@ inline void buildRequest(Read request, uint8_t address, uint8_t (&out)[8]) {
     out[7] = static_cast<uint8_t>(crc >> 8);
 }
 
-inline bool validResponse(const uint8_t* frame, size_t size, uint8_t address, Read request) {
+inline const char* responseError(const uint8_t* frame, size_t size, uint8_t address, Read request) {
     const uint8_t dataSize = 2 * registerCount(request);
-    if (!frame || size != static_cast<size_t>(5 + dataSize) || frame[1] != function(request) ||
-        frame[2] != dataSize || frame[0] == 0 || frame[0] > 0xF8 ||
-        (address != 0xF8 && frame[0] != address)) {
-        return false;
-    }
+    if (!frame || size != static_cast<size_t>(5 + dataSize)) return "length";
+    if (frame[1] != function(request)) return "function";
+    if (frame[2] != dataSize) return "byte_count";
+    if (frame[0] == 0 || frame[0] > 0xF8 || (address != 0xF8 && frame[0] != address)) return "address";
     const uint16_t receivedCrc = frame[size - 2] | (uint16_t(frame[size - 1]) << 8);
-    return receivedCrc == crc16(frame, size - 2);
+    return receivedCrc == crc16(frame, size - 2) ? nullptr : "crc";
+}
+
+inline bool validResponse(const uint8_t* frame, size_t size, uint8_t address, Read request) {
+    return responseError(frame, size, address, request) == nullptr;
 }
 
 inline uint16_t word(const uint8_t* data) {

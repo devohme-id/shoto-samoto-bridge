@@ -1,0 +1,1 @@
+../samoto_energy_monitor/pzem_protocol.hpp

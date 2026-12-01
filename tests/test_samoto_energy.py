@@ -49,11 +49,18 @@ class TestSamotoEnergy(unittest.TestCase):
                 self.assertEqual(pv_status["state_topic"], f"{topics}/pv")
                 self.assertEqual(pv_status["expire_after"], 20)
 
-    def test_profile_topics_and_default_pv_gate(self):
+    def test_profile_topics_and_default_meter_gates(self):
         firmware = REPO_ROOT / "firmware" / "samoto_energy_monitor"
         settings = (firmware / "energy_local.example.h").read_text()
-        self.assertIn("#define ENERGY_ENABLE_PV 0", settings)
+        for channel in ("GRID", "PV", "LOAD"):
+            self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", settings)
         for site in ("ihf6200", "ils6300"):
-            profile = (firmware / "profiles" / f"{site}.h").read_text()
-            self.assertIn(f'"samoto_energy/{site}"', profile)
-            self.assertIn(f'"samoto-energy-{site}"', profile)
+            with self.subTest(site=site):
+                profile = (firmware / "profiles" / f"{site}.h").read_text()
+                package = load_yaml_file(HA_DIR / "packages" / f"samoto_energy_{site}.yaml")
+                sensor = package["mqtt"]["sensor"][0]
+                self.assertEqual(sensor["device"]["identifiers"], [f"samoto_energy_{site}"])
+                self.assertIn(f'"{sensor["device"]["identifiers"][0]}"', profile)
+                self.assertIn(f'"{sensor["device"]["name"]}"', profile)
+                self.assertIn(f'"samoto_energy/{site}"', profile)
+                self.assertIn(f'"samoto-energy-{site}"', profile)

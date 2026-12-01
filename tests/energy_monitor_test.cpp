@@ -31,6 +31,7 @@ int main() {
     };
     setCrc(ac);
     energy::Sample sample;
+    assert(energy::responseError(ac, sizeof(ac), 0xF8, Read::Ac) == nullptr);
     assert(energy::decodeAc(ac, sizeof(ac), 0xF8, sample));
     assert(sample.voltageV == 230.0f && sample.frequencyHz == 50.0f);
     assert(std::fabs(sample.currentA - 70.036f) < 0.001f);
@@ -42,13 +43,23 @@ int main() {
     assert(std::strstr(message, "\"energy_wh\":123456") && std::strstr(message, "\"power_factor\":0.78"));
 
     assert(!energy::decodeAc(ac, sizeof(ac) - 1, 0xF8, sample));
+    assert(std::strcmp(energy::responseError(ac, sizeof(ac) - 1, 0xF8, Read::Ac), "length") == 0);
     assert(!energy::decodeAc(ac, sizeof(ac), 0x02, sample));
+    assert(std::strcmp(energy::responseError(ac, sizeof(ac), 0x02, Read::Ac), "address") == 0);
+    ac[1] = 0x03;
+    assert(std::strcmp(energy::responseError(ac, sizeof(ac), 0x01, Read::Ac), "function") == 0);
+    ac[1] = 0x04;
+    ac[2] = 19;
+    assert(std::strcmp(energy::responseError(ac, sizeof(ac), 0x01, Read::Ac), "byte_count") == 0);
+    ac[2] = 20;
     ac[24] ^= 0x80;
     assert(!energy::decodeAc(ac, sizeof(ac), 0x01, sample));
+    assert(std::strcmp(energy::responseError(ac, sizeof(ac), 0x01, Read::Ac), "crc") == 0);
     ac[20] = 0x64; // PF now exceeds the meter's 0–1 scale.
     ac[19] = 1;
     setCrc(ac);
     assert(!energy::decodeAc(ac, sizeof(ac), 0x01, sample));
+    assert(energy::responseError(ac, sizeof(ac), 0x01, Read::Ac) == nullptr);
 
     uint8_t pv[21] = {
         0xF8, 0x04, 16,

@@ -1,0 +1,386 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2230" viewBox="0 0 1600 2230" role="img" aria-labelledby="title desc">
+  <title id="title">Opsi migrasi empat jalur serial ke satu ESP32 WROOM-32 dan SC16IS752</title>
+  <desc id="desc">UART1 GPIO26 TX dan GPIO27 RX ke XY-K485 inverter. UART2 GPIO17 TX dan GPIO16 RX ke XY-K485 baterai Shoto. ESP32 terhubung ke SC16IS752 melalui I2C GPIO21 SDA dan GPIO22 SCL. Kanal A menghubungkan PZEM-017 melalui ISO3082DW RS485 dengan GPIO23 kontrol arah. Kanal B menghubungkan PZEM-004T melalui isolator UART ISO7721D, dengan catu 5 V terpisah per meter.</desc>
+  <defs>
+    <linearGradient id="header" x2="1" y2="0"><stop stop-color="#0e233c"/><stop offset="1" stop-color="#21536d"/></linearGradient>
+    <linearGradient id="pcb" x2="1" y2="1"><stop stop-color="#227293"/><stop offset="1" stop-color="#11485f"/></linearGradient>
+    <linearGradient id="silver" x2="0" y2="1"><stop stop-color="#f2f6fa"/><stop offset="1" stop-color="#8295a8"/></linearGradient>
+    <g id="pin"><circle r="6.5" fill="#f9fcff"/><circle r="3.5" fill="#21394b"/></g>
+    <g id="screw"><circle r="10.5" fill="url(#silver)" stroke="#41586d" stroke-width="1.6"/><path d="M-6 0H6" stroke="#334e63" stroke-width="2"/></g>
+    <marker id="fwd" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker>
+    <marker id="rev" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M10 0 0 5 10 10z" fill="context-stroke"/></marker>
+    <style>
+      text{font-family:"DejaVu Sans",Arial,sans-serif;fill:#17354a}
+      .title{font-size:33px;font-weight:700;fill:#fff}.subtitle{font-size:18px;fill:#d7e9f3}
+      .headline{font-size:23px;font-weight:700}.label{font-size:19px;font-weight:700}.pin{font-size:16px;font-weight:700}
+      .body{font-size:17px}.small{font-size:15px}.white{fill:#f4fbff}.muted{fill:#405873}
+      .wire,.halo,.trace,.barrier{fill:none;stroke-linecap:round;stroke-linejoin:round}
+      .wire{stroke-width:4}.halo{stroke-width:10}.trace,.barrier{stroke-width:2}.barrier{stroke-dasharray:6 6}
+    </style>
+  </defs>
+<rect x="0" y="0" width="1600" height="2230" rx="0" fill="#eaf1f7" stroke="none"/>
+<rect x="0" y="0" width="1600" height="109" rx="0" fill="url(#header)" stroke="none"/>
+<text x="38" y="48" class="title" text-anchor="start">Wiring 4 jalur serial · ESP32 WROOM-32 + SC16IS752</text>
+<text x="40" y="80" class="subtitle" text-anchor="start">Opsi migrasi dari dua board ke satu ESP32 per inverter · Memerlukan firmware gabungan</text>
+<rect x="34" y="126" width="1532" height="301" rx="12" fill="#f8fbfe" stroke="#bfcfdb"/>
+<text x="62" y="164" class="headline" text-anchor="start">1. Bridge inverter</text>
+<text x="1537" y="164" class="small muted" text-anchor="end">UART1 hardware · XY-K485 auto-direction</text>
+<rect x="62" y="182" width="315" height="190" rx="12" fill="#203446" stroke="#132232"/>
+<text x="80" y="211" class="label white" text-anchor="start">ESP32 WROOM-32</text>
+<rect x="80" y="229" width="92" height="127" rx="7" fill="#263e51" stroke="#718394"/>
+<path class="trace" d="M92 243h66v17h-12v-11h-11v11h-11v-11h-11v11h-11" stroke="#dbbc64"/>
+<rect x="95" y="270" width="63" height="50" rx="5" fill="url(#silver)" stroke="#6a8394"/>
+<text x="126" y="297" class="small" text-anchor="middle">ESP32</text>
+<rect x="112" y="336" width="29" height="19" rx="3" fill="url(#silver)" stroke="#6a8394"/>
+<rect x="347" y="223" width="24" height="145" rx="5" fill="#0c202e" stroke="#718394"/>
+<text x="336" y="246" class="pin white" text-anchor="end">GPIO26 TX</text>
+<use href="#pin" x="359" y="240"/>
+<text x="336" y="283" class="pin white" text-anchor="end">GPIO27 RX</text>
+<use href="#pin" x="359" y="277"/>
+<text x="336" y="320" class="pin white" text-anchor="end">3V3-L</text>
+<use href="#pin" x="359" y="314"/>
+<text x="336" y="357" class="pin white" text-anchor="end">GND-L</text>
+<use href="#pin" x="359" y="351"/>
+<rect x="504" y="182" width="417" height="190" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="523" y="211" class="label white" text-anchor="start">XY-K485 inverter</text>
+<rect x="508" y="224" width="28" height="146" rx="5" fill="#edf3f8" stroke="#a5b7c5"/>
+<rect x="718" y="244" width="76" height="58" rx="5" fill="#1a2732" stroke="#91a5b4"/>
+<text x="756" y="278" class="pin white" text-anchor="middle">485</text>
+<path class="trace" d="M731 238v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M743 238v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M755 238v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M767 238v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M779 238v6m0 58v6" stroke="#c9d2db"/>
+<path class="wire" d="M366 240H514" stroke="#087451" marker-end="url(#fwd)"/>
+<use href="#pin" x="521" y="240"/>
+<text x="546" y="246" class="pin white" text-anchor="start">TXD · IN</text>
+<path class="wire" d="M366 277H514" stroke="#1764ad" marker-start="url(#rev)"/>
+<use href="#pin" x="521" y="277"/>
+<text x="546" y="283" class="pin white" text-anchor="start">RXD · OUT</text>
+<path class="wire" d="M366 314H514" stroke="#bd2930"/>
+<use href="#pin" x="521" y="314"/>
+<text x="546" y="320" class="pin white" text-anchor="start">VCC</text>
+<path class="wire" d="M366 351H514" stroke="#495b70"/>
+<use href="#pin" x="521" y="351"/>
+<text x="546" y="357" class="pin white" text-anchor="start">GND</text>
+<rect x="877" y="220" width="41" height="138" rx="5" fill="#146e9e" stroke="#a9d5e5"/>
+<use href="#screw" x="897" y="242"/>
+<text x="867" y="248" class="pin white" text-anchor="end">A+</text>
+<use href="#screw" x="897" y="289"/>
+<text x="867" y="295" class="pin white" text-anchor="end">B−</text>
+<use href="#screw" x="897" y="336"/>
+<text x="867" y="342" class="pin white" text-anchor="end">E</text>
+<rect x="1110" y="182" width="428" height="190" rx="11" fill="#203446" stroke="#132232"/>
+<text x="1136" y="211" class="label white" text-anchor="start">Samoto · port BMS RS485</text>
+<path class="wire" d="M908 242H1114" stroke="#087451"/>
+<use href="#pin" x="1121" y="242"/>
+<text x="1140" y="248" class="pin white" text-anchor="start">Pin 2 · Oranye · A+</text>
+<path class="wire" d="M908 289H1114" stroke="#a94813"/>
+<use href="#pin" x="1121" y="289"/>
+<text x="1140" y="295" class="pin white" text-anchor="start">Pin 1 · Putih-Oranye · B−</text>
+<text x="1136" y="338" class="small white" text-anchor="start">Pin 3–8 tidak disambung · E pada modul kosong</text>
+<text x="1009" y="273" class="small muted" text-anchor="middle">RS485</text>
+<text x="77" y="403" class="small muted" text-anchor="start">Kabel T568B untuk pinout Samoto yang sudah dicocokkan. Cocokkan port BMS pada unit sebelum menyambung.</text>
+<rect x="34" y="441" width="1532" height="301" rx="12" fill="#f8fbfe" stroke="#bfcfdb"/>
+<text x="62" y="479" class="headline" text-anchor="start">2. Bridge baterai</text>
+<text x="1537" y="479" class="small muted" text-anchor="end">UART2 hardware · XY-K485 auto-direction</text>
+<rect x="62" y="497" width="315" height="190" rx="12" fill="#203446" stroke="#132232"/>
+<text x="80" y="526" class="label white" text-anchor="start">ESP32 WROOM-32</text>
+<rect x="80" y="544" width="92" height="127" rx="7" fill="#263e51" stroke="#718394"/>
+<path class="trace" d="M92 558h66v17h-12v-11h-11v11h-11v-11h-11v11h-11" stroke="#dbbc64"/>
+<rect x="95" y="585" width="63" height="50" rx="5" fill="url(#silver)" stroke="#6a8394"/>
+<text x="126" y="612" class="small" text-anchor="middle">ESP32</text>
+<rect x="112" y="651" width="29" height="19" rx="3" fill="url(#silver)" stroke="#6a8394"/>
+<rect x="347" y="538" width="24" height="145" rx="5" fill="#0c202e" stroke="#718394"/>
+<text x="336" y="561" class="pin white" text-anchor="end">GPIO17 TX</text>
+<use href="#pin" x="359" y="555"/>
+<text x="336" y="598" class="pin white" text-anchor="end">GPIO16 RX</text>
+<use href="#pin" x="359" y="592"/>
+<text x="336" y="635" class="pin white" text-anchor="end">3V3-L</text>
+<use href="#pin" x="359" y="629"/>
+<text x="336" y="672" class="pin white" text-anchor="end">GND-L</text>
+<use href="#pin" x="359" y="666"/>
+<rect x="504" y="497" width="417" height="190" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="523" y="526" class="label white" text-anchor="start">XY-K485 baterai</text>
+<rect x="508" y="539" width="28" height="146" rx="5" fill="#edf3f8" stroke="#a5b7c5"/>
+<rect x="718" y="559" width="76" height="58" rx="5" fill="#1a2732" stroke="#91a5b4"/>
+<text x="756" y="593" class="pin white" text-anchor="middle">485</text>
+<path class="trace" d="M731 553v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M743 553v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M755 553v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M767 553v6m0 58v6" stroke="#c9d2db"/>
+<path class="trace" d="M779 553v6m0 58v6" stroke="#c9d2db"/>
+<path class="wire" d="M366 555H514" stroke="#087451" marker-end="url(#fwd)"/>
+<use href="#pin" x="521" y="555"/>
+<text x="546" y="561" class="pin white" text-anchor="start">TXD · IN</text>
+<path class="wire" d="M366 592H514" stroke="#1764ad" marker-start="url(#rev)"/>
+<use href="#pin" x="521" y="592"/>
+<text x="546" y="598" class="pin white" text-anchor="start">RXD · OUT</text>
+<path class="wire" d="M366 629H514" stroke="#bd2930"/>
+<use href="#pin" x="521" y="629"/>
+<text x="546" y="635" class="pin white" text-anchor="start">VCC</text>
+<path class="wire" d="M366 666H514" stroke="#495b70"/>
+<use href="#pin" x="521" y="666"/>
+<text x="546" y="672" class="pin white" text-anchor="start">GND</text>
+<rect x="877" y="535" width="41" height="138" rx="5" fill="#146e9e" stroke="#a9d5e5"/>
+<use href="#screw" x="897" y="557"/>
+<text x="867" y="563" class="pin white" text-anchor="end">A+</text>
+<use href="#screw" x="897" y="604"/>
+<text x="867" y="610" class="pin white" text-anchor="end">B−</text>
+<use href="#screw" x="897" y="651"/>
+<text x="867" y="657" class="pin white" text-anchor="end">E</text>
+<rect x="1110" y="497" width="428" height="190" rx="11" fill="#203446" stroke="#132232"/>
+<text x="1136" y="526" class="label white" text-anchor="start">Shoto #1 · port RS485A</text>
+<path class="wire" d="M908 557H1114" stroke="#087451"/>
+<use href="#pin" x="1121" y="557"/>
+<text x="1140" y="563" class="pin white" text-anchor="start">Pin 1 · Putih-Oranye · A+</text>
+<path class="wire" d="M908 604H1114" stroke="#a94813"/>
+<use href="#pin" x="1121" y="604"/>
+<text x="1140" y="610" class="pin white" text-anchor="start">Pin 2 · Oranye · B−</text>
+<text x="1136" y="653" class="small white" text-anchor="start">SD-BA430 yang terverifikasi · E pada modul kosong</text>
+<text x="1009" y="588" class="small muted" text-anchor="middle">RS485</text>
+<text x="77" y="718" class="small muted" text-anchor="start">Pinout contoh SD-BA430. Cocokkan varian Shoto dan gunakan patch cord/cascade existing pada bank yang sama.</text>
+<rect x="34" y="756" width="1532" height="315" rx="12" fill="#f8fbfe" stroke="#bfcfdb"/>
+<text x="62" y="794" class="headline" text-anchor="start">Bus I²C · ESP32 ke SC16IS752</text>
+<text x="1537" y="794" class="small muted" text-anchor="end">3,3 V · GPIO21 SDA · GPIO22 SCL</text>
+<rect x="62" y="814" width="315" height="212" rx="12" fill="#203446" stroke="#132232"/>
+<text x="80" y="843" class="label white" text-anchor="start">ESP32 WROOM-32</text>
+<rect x="80" y="861" width="92" height="149" rx="7" fill="#263e51" stroke="#718394"/>
+<path class="trace" d="M92 875h66v17h-12v-11h-11v11h-11v-11h-11v11h-11" stroke="#dbbc64"/>
+<rect x="95" y="902" width="63" height="50" rx="5" fill="url(#silver)" stroke="#6a8394"/>
+<text x="126" y="929" class="small" text-anchor="middle">ESP32</text>
+<rect x="112" y="990" width="29" height="19" rx="3" fill="url(#silver)" stroke="#6a8394"/>
+<rect x="347" y="855" width="24" height="148" rx="5" fill="#0c202e" stroke="#718394"/>
+<text x="336" y="878" class="pin white" text-anchor="end">GPIO21 SDA</text>
+<use href="#pin" x="359" y="872"/>
+<text x="336" y="916" class="pin white" text-anchor="end">GPIO22 SCL</text>
+<use href="#pin" x="359" y="910"/>
+<text x="336" y="954" class="pin white" text-anchor="end">3V3-L</text>
+<use href="#pin" x="359" y="948"/>
+<text x="336" y="992" class="pin white" text-anchor="end">GND-L</text>
+<use href="#pin" x="359" y="986"/>
+<rect x="504" y="814" width="498" height="212" rx="12" fill="url(#pcb)" stroke="#13394e"/>
+<text x="529" y="843" class="label white" text-anchor="start">Waveshare Serial Expansion HAT</text>
+<rect x="511" y="855" width="26" height="149" rx="5" fill="#edf3f8" stroke="#a5b7c5"/>
+<path class="wire" d="M366 872H516" stroke="#087772"/>
+<use href="#pin" x="523" y="872"/>
+<text x="548" y="878" class="pin white" text-anchor="start">Pin 3 · SDA</text>
+<path class="wire" d="M366 910H516" stroke="#735195"/>
+<use href="#pin" x="523" y="910"/>
+<text x="548" y="916" class="pin white" text-anchor="start">Pin 5 · SCL</text>
+<path class="wire" d="M366 948H516" stroke="#bd2930"/>
+<use href="#pin" x="523" y="948"/>
+<text x="548" y="954" class="pin white" text-anchor="start">Pin 1 · 3V3</text>
+<path class="wire" d="M366 986H516" stroke="#495b70"/>
+<use href="#pin" x="523" y="986"/>
+<text x="548" y="992" class="pin white" text-anchor="start">Pin 6 · GND</text>
+<rect x="721" y="878" width="119" height="56" rx="5" fill="#1a2732" stroke="#91a5b4"/>
+<text x="781" y="912" class="pin white" text-anchor="middle">SC16IS752</text>
+<rect x="737" y="948" width="32" height="11" rx="3" fill="url(#silver)" stroke="#6a8394"/>
+<text x="780" y="959" class="small white" text-anchor="start">14,7456 MHz</text>
+<rect x="881" y="868" width="103" height="104" rx="6" fill="#0d3348" stroke="#438aa4"/>
+<text x="932" y="893" class="pin white" text-anchor="middle">A0 / A1</text>
+<text x="932" y="919" class="small white" text-anchor="middle">3V3 / 3V3</text>
+<text x="932" y="950" class="pin white" text-anchor="middle">0x48</text>
+<rect x="1030" y="814" width="360" height="60" rx="8" fill="#edf5fa" stroke="#a2b9cb"/>
+<text x="1046" y="838" class="small" text-anchor="start">A0 dan A1 default 3V3.</text>
+<text x="1046" y="860" class="small muted" text-anchor="start">Alamat I²C 7-bit 0x48.</text>
+<rect x="1030" y="884" width="360" height="60" rx="8" fill="#edf5fa" stroke="#a2b9cb"/>
+<text x="1046" y="908" class="small" text-anchor="start">Start I²C 100 kHz · kabel pendek.</text>
+<text x="1046" y="930" class="small muted" text-anchor="start">Pakai pull-up HAT. IRQ kosong.</text>
+<text x="1047" y="967" class="small muted" text-anchor="start">USB 5 V mencatu DevKit. Rail 3V3-L</text>
+<text x="1047" y="989" class="small muted" text-anchor="start">dan GND-L dipakai di semua panel.</text>
+<rect x="1405" y="814" width="133" height="212" rx="8" fill="#edf5fa" stroke="#9eb6ca"/>
+<text x="1472" y="839" class="pin" text-anchor="middle">Header 40 pin</text>
+<text x="1472" y="862" class="small muted" text-anchor="middle">Orientasi pin 1</text>
+<rect x="1431" y="873" width="32" height="32" rx="3" fill="#203446" stroke="#718394"/>
+<text x="1447" y="895" class="pin white" text-anchor="middle">1</text>
+<rect x="1481" y="873" width="32" height="32" rx="3" fill="#f8fbfe" stroke="#718394"/>
+<text x="1497" y="895" class="pin muted" text-anchor="middle">2</text>
+<rect x="1431" y="911" width="32" height="32" rx="3" fill="#203446" stroke="#718394"/>
+<text x="1447" y="933" class="pin white" text-anchor="middle">3</text>
+<rect x="1481" y="911" width="32" height="32" rx="3" fill="#f8fbfe" stroke="#718394"/>
+<text x="1497" y="933" class="pin muted" text-anchor="middle">4</text>
+<rect x="1431" y="949" width="32" height="32" rx="3" fill="#203446" stroke="#718394"/>
+<text x="1447" y="971" class="pin white" text-anchor="middle">5</text>
+<rect x="1481" y="949" width="32" height="32" rx="3" fill="#203446" stroke="#718394"/>
+<text x="1497" y="971" class="pin white" text-anchor="middle">6</text>
+<text x="1472" y="1009" class="small muted" text-anchor="middle">Pin 7–40 berlanjut</text>
+<rect x="34" y="1085" width="1532" height="482" rx="12" fill="#f8fbfe" stroke="#bfcfdb"/>
+<text x="62" y="1123" class="headline" text-anchor="start">3. PV · kanal A SC16IS752</text>
+<text x="1537" y="1123" class="small muted" text-anchor="end">9600 8N2 · ISO3082DW · RS485 half-duplex</text>
+<rect x="62" y="1168" width="301" height="142" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="80" y="1199" class="label white" text-anchor="start">SC16IS752 · UART A</text>
+<use href="#pin" x="349" y="1236"/>
+<text x="331" y="1242" class="pin white" text-anchor="end">TXDA</text>
+<use href="#pin" x="349" y="1275"/>
+<text x="331" y="1281" class="pin white" text-anchor="end">RXDA</text>
+<rect x="62" y="1326" width="301" height="70" rx="11" fill="#203446" stroke="#132232"/>
+<text x="80" y="1369" class="label white" text-anchor="start">ESP32</text>
+<use href="#pin" x="349" y="1361"/>
+<text x="331" y="1367" class="pin white" text-anchor="end">GPIO23 DIR</text>
+<rect x="604" y="1150" width="443" height="332" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="621" y="1179" class="label white" text-anchor="start">ISO3082DW · SOIC-16</text>
+<text x="621" y="1206" class="small white" text-anchor="start">Sisi logika 3,3 V</text>
+<text x="1030" y="1206" class="small white" text-anchor="end">Sisi bus 5 V-PV</text>
+<path class="barrier" d="M825 1189V1457" stroke="#b5ddea"/>
+<text x="825" y="1472" class="small white" text-anchor="middle">Batas isolasi</text>
+<path class="wire" d="M356 1236H609" stroke="#087451" marker-end="url(#fwd)"/>
+<use href="#pin" x="616" y="1236"/>
+<text x="634" y="1242" class="pin white" text-anchor="start">D · pin 6</text>
+<path class="wire" d="M356 1275H609" stroke="#1764ad" marker-start="url(#rev)"/>
+<use href="#pin" x="616" y="1275"/>
+<text x="634" y="1281" class="pin white" text-anchor="start">R · pin 3</text>
+<use href="#pin" x="616" y="1343"/>
+<text x="634" y="1349" class="pin white" text-anchor="start">DE · pin 5</text>
+<use href="#pin" x="616" y="1377"/>
+<text x="634" y="1383" class="pin white" text-anchor="start">/RE · pin 4</text>
+<path class="wire" d="M356 1361H534V1343H609M534 1361V1377H609" stroke="#735195"/>
+<circle cx="534" cy="1361" r="5" fill="#735195"/>
+<path class="trace" d="M411 1361V1375l-6 5 12 7 -12 7 12 7 -6 5v12" stroke="#735195"/>
+<circle cx="411" cy="1361" r="5" fill="#735195"/>
+<text x="433" y="1398" class="small" text-anchor="start">10 kΩ</text>
+<text x="411" y="1430" class="small" text-anchor="middle">GND-L</text>
+<path class="wire" d="M503 1425H609" stroke="#bd2930"/>
+<text x="491" y="1431" class="pin" text-anchor="end">3V3-L</text>
+<use href="#pin" x="616" y="1425"/>
+<text x="634" y="1431" class="pin white" text-anchor="start">VCC1 · pin 1</text>
+<path class="wire" d="M503 1453H609" stroke="#495b70"/>
+<text x="491" y="1459" class="pin" text-anchor="end">GND-L</text>
+<use href="#pin" x="616" y="1453"/>
+<text x="634" y="1459" class="pin white" text-anchor="start">GND1 · pin 2/7/8</text>
+<rect x="1280" y="1150" width="258" height="332" rx="12" fill="#202a35" stroke="#132232"/>
+<text x="1300" y="1179" class="label white" text-anchor="start">PZEM-017</text>
+<text x="1300" y="1206" class="small white" text-anchor="start">Header komunikasi</text>
+<rect x="1282" y="1222" width="34" height="231" rx="5" fill="#287b60" stroke="#a0beac"/>
+<use href="#pin" x="1034" y="1243"/>
+<text x="1016" y="1249" class="pin white" text-anchor="end">A · pin 12</text>
+<path class="wire" d="M1041 1243H1289" stroke="#087451"/>
+<use href="#screw" x="1299" y="1243"/>
+<text x="1330" y="1249" class="pin white" text-anchor="start">A</text>
+<use href="#pin" x="1034" y="1287"/>
+<text x="1016" y="1293" class="pin white" text-anchor="end">B · pin 13</text>
+<path class="wire" d="M1041 1287H1289" stroke="#a94813"/>
+<use href="#screw" x="1299" y="1287"/>
+<text x="1330" y="1293" class="pin white" text-anchor="start">B</text>
+<use href="#pin" x="1034" y="1369"/>
+<text x="1016" y="1375" class="pin white" text-anchor="end">VCC2 · pin 16</text>
+<path class="wire" d="M1041 1369H1289" stroke="#bd2930"/>
+<use href="#screw" x="1299" y="1369"/>
+<text x="1330" y="1375" class="pin white" text-anchor="start">5V</text>
+<use href="#pin" x="1034" y="1417"/>
+<text x="1016" y="1423" class="pin white" text-anchor="end">GND2 · pin 9/10/15</text>
+<path class="wire" d="M1041 1417H1289" stroke="#495b70"/>
+<use href="#screw" x="1299" y="1417"/>
+<text x="1330" y="1423" class="pin white" text-anchor="start">GND</text>
+<text x="1165" y="1270" class="small muted" text-anchor="middle">A/B pasangan pilin</text>
+<text x="1165" y="1314" class="small muted" text-anchor="middle">Cocokkan A/B pada unit</text>
+<text x="1383" y="1455" class="small white" text-anchor="middle">Titik ukur di lembar PV</text>
+<rect x="1004" y="1491" width="534" height="64" rx="8" fill="#edf5fa" stroke="#9eb6ca"/>
+<path class="halo" d="M1156 1369V1407q17 10 0 20V1512" stroke="#f8fbfe"/>
+<path class="wire" d="M1156 1369V1407q17 10 0 20V1512" stroke="#bd2930"/>
+<path class="wire" d="M1205 1417V1512" stroke="#495b70"/>
+<circle cx="1156" cy="1369" r="5" fill="#bd2930"/>
+<circle cx="1205" cy="1417" r="5" fill="#495b70"/>
+<text x="1156" y="1536" class="pin" text-anchor="middle">+</text>
+<text x="1205" y="1536" class="pin" text-anchor="middle">−</text>
+<text x="1023" y="1518" class="pin" text-anchor="start">5V-PV</text>
+<text x="1023" y="1538" class="small muted" text-anchor="start">GND-PV</text>
+<text x="1242" y="1520" class="pin" text-anchor="start">Sumber DC terisolasi</text>
+<text x="1242" y="1540" class="small muted" text-anchor="start">Terpisah dari GND-L dan meter lain</text>
+<rect x="62" y="1491" width="917" height="64" rx="8" fill="#edf5fa" stroke="#a2b9cb"/>
+<text x="78" y="1515" class="small" text-anchor="start">GPIO23 LOW saat reset dan menerima. HIGH saat mengirim. Tunggu bit stop terakhir sebelum LOW.</text>
+<text x="78" y="1537" class="small muted" text-anchor="start">ISO3082: 100 nF antara VCC1/GND1 dan VCC2/GND2. Pin 11 dan 14 NC. Sesuaikan terminasi A/B dengan bus.</text>
+<rect x="34" y="1581" width="1532" height="427" rx="12" fill="#f8fbfe" stroke="#bfcfdb"/>
+<text x="62" y="1619" class="headline" text-anchor="start">4. PLN · kanal B SC16IS752</text>
+<text x="1537" y="1619" class="small muted" text-anchor="end">9600 8N1 · ISO7721D · UART TTL terisolasi</text>
+<rect x="62" y="1664" width="301" height="160" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="80" y="1695" class="label white" text-anchor="start">SC16IS752 · UART B</text>
+<use href="#pin" x="349" y="1732"/>
+<text x="331" y="1738" class="pin white" text-anchor="end">TXDB</text>
+<use href="#pin" x="349" y="1776"/>
+<text x="331" y="1782" class="pin white" text-anchor="end">RXDB</text>
+<rect x="604" y="1646" width="443" height="263" rx="11" fill="url(#pcb)" stroke="#13394e"/>
+<text x="621" y="1675" class="label white" text-anchor="start">ISO7721D · SOIC-8</text>
+<text x="621" y="1702" class="small white" text-anchor="start">Sisi logika 3,3 V</text>
+<text x="1030" y="1702" class="small white" text-anchor="end">Sisi meter 5 V-PLN</text>
+<path class="barrier" d="M825 1685V1884" stroke="#b5ddea"/>
+<text x="825" y="1899" class="small white" text-anchor="middle">Batas isolasi</text>
+<rect x="1280" y="1646" width="258" height="263" rx="12" fill="#c3e8ee" stroke="#34829d"/>
+<rect x="1289" y="1655" width="239" height="245" rx="8" fill="#176e55" stroke="#227b62"/>
+<rect x="1282" y="1715" width="34" height="165" rx="5" fill="#edf3e7" stroke="#a5b7c5"/>
+<rect x="1443" y="1726" width="63" height="57" rx="4" fill="#e2bb55" stroke="#b99139"/>
+<rect x="1450" y="1798" width="50" height="47" rx="5" fill="#1a2732" stroke="#91a5b4"/>
+<text x="1315" y="1680" class="label white" text-anchor="start">PZEM-004T V3.0</text>
+<text x="1315" y="1704" class="small white" text-anchor="start">Header UART TTL</text>
+<path class="wire" d="M356 1732H609" stroke="#087451" marker-end="url(#fwd)"/>
+<use href="#pin" x="616" y="1732"/>
+<text x="634" y="1738" class="pin white" text-anchor="start">INB · pin 3</text>
+<use href="#pin" x="1034" y="1732"/>
+<text x="1016" y="1738" class="pin white" text-anchor="end">OUTB · pin 6</text>
+<path class="wire" d="M1041 1732H1292" stroke="#087451" marker-end="url(#fwd)"/>
+<use href="#pin" x="1299" y="1732"/>
+<text x="1330" y="1738" class="pin white" text-anchor="start">RX</text>
+<path class="wire" d="M356 1776H609" stroke="#1764ad" marker-start="url(#rev)"/>
+<use href="#pin" x="616" y="1776"/>
+<text x="634" y="1782" class="pin white" text-anchor="start">OUTA · pin 2</text>
+<use href="#pin" x="1034" y="1776"/>
+<text x="1016" y="1782" class="pin white" text-anchor="end">INA · pin 7</text>
+<path class="wire" d="M1041 1776H1292" stroke="#1764ad" marker-start="url(#rev)"/>
+<use href="#pin" x="1299" y="1776"/>
+<text x="1330" y="1782" class="pin white" text-anchor="start">TX</text>
+<path class="barrier" d="M774 1732H880" stroke="#b5ddea" marker-end="url(#fwd)"/>
+<path class="barrier" d="M774 1776H880" stroke="#b5ddea" marker-start="url(#rev)"/>
+<path class="wire" d="M503 1820H609" stroke="#bd2930"/>
+<text x="491" y="1826" class="pin" text-anchor="end">3V3-L</text>
+<use href="#pin" x="616" y="1820"/>
+<text x="634" y="1826" class="pin white" text-anchor="start">VCC1 · pin 1</text>
+<path class="wire" d="M503 1864H609" stroke="#495b70"/>
+<text x="491" y="1870" class="pin" text-anchor="end">GND-L</text>
+<use href="#pin" x="616" y="1864"/>
+<text x="634" y="1870" class="pin white" text-anchor="start">GND1 · pin 4</text>
+<use href="#pin" x="1034" y="1820"/>
+<text x="1016" y="1826" class="pin white" text-anchor="end">VCC2 · pin 8</text>
+<path class="wire" d="M1041 1820H1292" stroke="#bd2930"/>
+<use href="#pin" x="1299" y="1820"/>
+<text x="1330" y="1826" class="pin white" text-anchor="start">5V</text>
+<use href="#pin" x="1034" y="1864"/>
+<text x="1016" y="1870" class="pin white" text-anchor="end">GND2 · pin 5</text>
+<path class="wire" d="M1041 1864H1292" stroke="#495b70"/>
+<use href="#pin" x="1299" y="1864"/>
+<text x="1330" y="1870" class="pin white" text-anchor="start">GND</text>
+<text x="1409" y="1893" class="small white" text-anchor="middle">Titik ukur di lembar PLN</text>
+<rect x="1004" y="1923" width="534" height="64" rx="8" fill="#edf5fa" stroke="#9eb6ca"/>
+<path class="halo" d="M1156 1820V1854q17 10 0 20V1944" stroke="#f8fbfe"/>
+<path class="wire" d="M1156 1820V1854q17 10 0 20V1944" stroke="#bd2930"/>
+<path class="wire" d="M1205 1864V1944" stroke="#495b70"/>
+<circle cx="1156" cy="1820" r="5" fill="#bd2930"/>
+<circle cx="1205" cy="1864" r="5" fill="#495b70"/>
+<text x="1156" y="1968" class="pin" text-anchor="middle">+</text>
+<text x="1205" y="1968" class="pin" text-anchor="middle">−</text>
+<text x="1023" y="1950" class="pin" text-anchor="start">5V-PLN</text>
+<text x="1023" y="1970" class="small muted" text-anchor="start">GND-PLN</text>
+<text x="1242" y="1952" class="pin" text-anchor="start">Sumber DC terisolasi</text>
+<text x="1242" y="1972" class="small muted" text-anchor="start">Terpisah dari GND-L dan meter lain</text>
+<rect x="62" y="1923" width="917" height="64" rx="8" fill="#edf5fa" stroke="#a2b9cb"/>
+<text x="78" y="1947" class="small" text-anchor="start">ISO7721D: 100 nF antara VCC1/GND1 dan VCC2/GND2. Pilih versi output default HIGH.</text>
+<text x="78" y="1969" class="small muted" text-anchor="start">Jalur balik keluar pada sisi 3,3 V. Catu 5 V-PLN hanya terhubung ke sisi meter dan VCC2 isolator.</text>
+<rect x="34" y="2024" width="1532" height="177" rx="10" fill="#fff4e9" stroke="#d8ab78"/>
+<text x="56" y="2056" class="headline" text-anchor="start">Baca diagram sebelum merakit</text>
+<text x="56" y="2084" class="small" text-anchor="start">Pin modul digambar menurut fungsi. Cocokkan nomor IC dan label papan. GPIO26/27 berlaku untuk WROOM-32 klasik.</text>
+<text x="56" y="2108" class="small" text-anchor="start">Pisahkan GND-L, GND-PV, dan GND-PLN. Gunakan GND komunikasi PZEM, jauhkan dari terminal ukur, netral PLN, dan negatif string.</text>
+<text x="56" y="2132" class="small" text-anchor="start">Gunakan lembar titik ukur PV dan PLN untuk shunt, CT, serta proteksi. Teknisi memeriksa Voc desain, rating, dan isolasi panel.</text>
+<text x="56" y="2156" class="small" text-anchor="start">Rancangan komunikasi ini belum diuji fisik. Firmware gabungan harus memprioritaskan bridge dan mempertahankan fail-closed.</text>
+<a href="samoto-energy-pzem-017.svg" style="text-decoration:underline">
+<text x="56" y="2183" class="small" text-anchor="start">Titik ukur PV dan shunt</text>
+</a>
+<a href="samoto-energy-pzem-004t-pln-dua-xy-k485.svg" style="text-decoration:underline">
+<text x="350" y="2183" class="small" text-anchor="start">Titik ukur PLN dan CT</text>
+</a>
+<a href="patchcord-xy-k485-samoto.svg" style="text-decoration:underline">
+<text x="638" y="2183" class="small" text-anchor="start">Patch cord Samoto</text>
+</a>
+<a href="patchcord-xy-k485-shoto.svg" style="text-decoration:underline">
+<text x="894" y="2183" class="small" text-anchor="start">Patch cord Shoto</text>
+</a>
+</svg>
