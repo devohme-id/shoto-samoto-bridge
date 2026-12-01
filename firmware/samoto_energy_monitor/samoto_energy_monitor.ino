@@ -14,9 +14,15 @@ constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
 constexpr int8_t kConsoleTx = 1;
 constexpr uint32_t kPollMs = 5000;
-constexpr uint32_t kReconnectMs = 5000;
 constexpr uint32_t kReplyTimeoutMs = 220;
 constexpr uint32_t kHealthLogMs = 60000;
+
+uint32_t lastPoll = 0;
+uint32_t lastHealthLog = 0;
+bool pollImmediately = true;
+
+#if !ENERGY_DEBUG_SERIAL_ONLY
+constexpr uint32_t kReconnectMs = 5000;
 constexpr bool kNetworkConfigured = ENERGY_WIFI_SSID[0] != '\0' && ENERGY_MQTT_HOST[0] != '\0';
 
 WiFiClient wifiClient;
@@ -24,12 +30,10 @@ PubSubClient mqtt(wifiClient);
 char onlineTopic[80];
 uint32_t lastMqttAttempt = 0;
 uint32_t lastWifiLog = 0;
-uint32_t lastPoll = 0;
-uint32_t lastHealthLog = 0;
 uint32_t mqttConnections = 0;
 wl_status_t lastWifiStatus = WL_NO_SHIELD;
 bool mqttOnline = false;
-bool pollImmediately = true;
+#endif
 
 struct PzemReply {
     uint8_t frame[25] = {};
@@ -89,6 +93,11 @@ PzemReply readPzem(HardwareSerial& port, energy::Read request, uint8_t address,
 }
 
 void publish(const char* channel, const char* payload) {
+#if ENERGY_DEBUG_SERIAL_ONLY
+    (void)channel;
+    (void)payload;
+    return;
+#else
     char topic[80];
     const int size = std::snprintf(topic, sizeof(topic), "%s/%s", kMqttPrefix, channel);
     if (size <= 0 || size >= static_cast<int>(sizeof(topic))) {
@@ -98,6 +107,7 @@ void publish(const char* channel, const char* payload) {
     if (!mqtt.publish(topic, payload, false)) {
         Serial.printf("[MQTT] Publish failed topic=%s rc=%d\n", topic, mqtt.state());
     }
+#endif
 }
 
 void publishPzemError(const char* channel, uint8_t address, energy::Read request,
@@ -203,6 +213,7 @@ void publishPv() {
 #endif
 }
 
+#if !ENERGY_DEBUG_SERIAL_ONLY
 void publishConnectivityDiscovery() {
     char topic[96];
     const int topicSize = std::snprintf(topic, sizeof(topic),
@@ -315,6 +326,7 @@ bool ensureMqtt(uint32_t now) {
     publishConnectivityDiscovery();
     return true;
 }
+#endif
 
 } // namespace
 
@@ -342,6 +354,10 @@ void setup() {
     Serial.println("[PZEM] pv disabled");
 #endif
     if (ENERGY_ENABLE_GRID) Serial1.begin(kBaud, SERIAL_8N1, kGridRx, kGridTx);
+
+#if ENERGY_DEBUG_SERIAL_ONLY
+    Serial.println("[DEBUG] ENERGY_DEBUG_SERIAL_ONLY=1: Wi-Fi & MQTT/HA disabled");
+#else
     std::snprintf(onlineTopic, sizeof(onlineTopic), "%s/status", kMqttPrefix);
 
     if (!kNetworkConfigured) {
@@ -358,10 +374,12 @@ void setup() {
     mqtt.setSocketTimeout(2);
     mqtt.setKeepAlive(15);
     if (!mqtt.setBufferSize(768)) Serial.println("[MQTT] Could not allocate discovery buffer");
+#endif
 }
 
 void loop() {
     const uint32_t now = millis();
+#if !ENERGY_DEBUG_SERIAL_ONLY
     if (!kNetworkConfigured || !ensureWifi(now)) {
         delay(50);
         return;
@@ -370,13 +388,20 @@ void loop() {
         delay(25);
         return;
     }
+#endif
 
     if (now - lastHealthLog >= kHealthLogMs) {
         lastHealthLog = now;
+#if ENERGY_DEBUG_SERIAL_ONLY
+        Serial.printf("[HEALTH] uptime=%lus heap=%luB (serial-only debug)\n",
+                      static_cast<unsigned long>(now / 1000UL),
+                      static_cast<unsigned long>(ESP.getFreeHeap()));
+#else
         Serial.printf("[HEALTH] uptime=%lus heap=%luB RSSI=%d dBm MQTT connections=%lu\n",
                       static_cast<unsigned long>(now / 1000UL),
                       static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<int>(WiFi.RSSI()),
                       static_cast<unsigned long>(mqttConnections));
+#endif
     }
     if (pollImmediately || now - lastPoll >= kPollMs) {
         pollImmediately = false;

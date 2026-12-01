@@ -32,3 +32,6 @@
 #define ENERGY_GRID_ADDR 0xF8
 #define ENERGY_LOAD_ADDR 0xF8
 #define ENERGY_PV_ADDR 0xF8
+
+// Set 1 untuk debug PZEM di Serial Monitor (115200 baud) tanpa Wi-Fi/MQTT/HA.
+// #define ENERGY_DEBUG_SERIAL_ONLY 1

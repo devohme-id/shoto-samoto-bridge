@@ -14,6 +14,9 @@
 #ifndef ENERGY_ENABLE_LOAD
 #define ENERGY_ENABLE_LOAD 0
 #endif
+#ifndef ENERGY_DEBUG_SERIAL_ONLY
+#define ENERGY_DEBUG_SERIAL_ONLY 0
+#endif
 
 #if defined(ENERGY_SITE_IHF6200) && defined(ENERGY_SITE_ILS6300)
 #error "Both ENERGY_SITE profiles are active. With a named sketch or PlatformIO, leave both ENERGY_SITE lines commented in energy_local.h."
@@ -28,6 +31,7 @@
 static_assert(ENERGY_ENABLE_GRID == 0 || ENERGY_ENABLE_GRID == 1, "ENERGY_ENABLE_GRID must be 0 or 1");
 static_assert(ENERGY_ENABLE_PV == 0 || ENERGY_ENABLE_PV == 1, "ENERGY_ENABLE_PV must be 0 or 1");
 static_assert(ENERGY_ENABLE_LOAD == 0 || ENERGY_ENABLE_LOAD == 1, "ENERGY_ENABLE_LOAD must be 0 or 1");
+static_assert(ENERGY_DEBUG_SERIAL_ONLY == 0 || ENERGY_DEBUG_SERIAL_ONLY == 1, "ENERGY_DEBUG_SERIAL_ONLY must be 0 or 1");
 static_assert(!ENERGY_ENABLE_PV ||
               (ENERGY_PV_DESIGN_VOC_V > 0 && ENERGY_PV_DESIGN_VOC_V < 300 &&
                ENERGY_PV_DESIGN_VOC_V <= kInverterPvMaxV),
@@ -37,10 +41,21 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
               ENERGY_PV_ADDR >= 1 && ENERGY_PV_ADDR <= 0xF8,
               "PZEM address must be a unicast address or the single-meter general address");
 
-constexpr int8_t kGridRx = 16;
-constexpr int8_t kGridTx = 17;
+#ifndef ENERGY_GRID_RX
+#define ENERGY_GRID_RX 16
+#endif
+#ifndef ENERGY_GRID_TX
+#define ENERGY_GRID_TX 17
+#endif
+
+constexpr int8_t kGridRx = ENERGY_GRID_RX;
+constexpr int8_t kGridTx = ENERGY_GRID_TX;
 constexpr int8_t kPvRx = 27;
 constexpr int8_t kPvTx = 26;
 constexpr int8_t kPvDirection = 23;
 constexpr int8_t kLoadRx = 32;
 constexpr int8_t kLoadTx = 33;
+
+static_assert(!(ENERGY_ENABLE_GRID && ENERGY_ENABLE_PV) ||
+              (kGridRx != kPvRx && kGridRx != kPvTx && kGridTx != kPvRx && kGridTx != kPvTx),
+              "Grid and PV UART pins must not overlap when both are enabled");
