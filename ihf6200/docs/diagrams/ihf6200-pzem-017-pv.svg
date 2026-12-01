@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title desc">
+  <title id="title">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 100 A/75 mV + RS485 TERISOLASI</title>
+  <desc id="desc">Pemasangan panel permanen PZEM-017 pada jalur PV DC inverter Samoto IHF6200. Shunt 100 A / 75 mV seri di PV−, RS485 terisolasi ke UART2 ESP32 B (RX27/TX26). Peringatan keras: IHF6200 menerima hingga 500 V DC sedangkan PZEM-017 berating maksimal 300 V DC.</desc>
+  <defs>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1800" height="1220" fill="#f4f7fb"/>
+  <rect x="0" y="0" width="1800" height="112" fill="#0f2740"/>
+  <text x="42" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="31" font-weight="700" fill="#ffffff">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 100 A + RS485 TERISOLASI</text>
+  <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">UART2 9600 8N2 (RX27 / TX26) • Batas Keras PZEM-017 = 300 V DC (MPPT IHF6200 mendukung s/d 500 V DC!)</text>
+
+  <rect x="35" y="128" width="845" height="34" rx="6" fill="#7c2d12"/>
+  <text x="457" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">1. SISI DAYA PV IHF6200 &amp; SHUNT 100 A / 75 mV (SERI PADA PV−)</text>
+  <rect x="910" y="128" width="855" height="34" rx="6" fill="#0f766e"/>
+  <text x="1337" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">2. KOMUNIKASI RS485 TERISOLASI ↔ ESP32 B IHF6200</text>
+
+  <!-- Left PV Power -->
+  <rect x="35" y="178" width="845" height="584" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <rect x="60" y="210" width="170" height="185" rx="10" fill="#273646" stroke="#111827" stroke-width="2"/>
+  <text x="145" y="246" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">STRING PV</text>
+  <text x="145" y="268" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#fca5a5" text-anchor="middle">Voc dingin &lt; 300V!</text>
+  <text x="215" y="298" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#fca5a5" text-anchor="end">PV+</text>
+  <text x="215" y="366" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#cbd5e1" text-anchor="end">PV−</text>
+
+  <rect x="685" y="210" width="170" height="185" rx="10" fill="#431407" stroke="#9a3412" stroke-width="2"/>
+  <text x="770" y="246" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle">IHF6200</text>
+  <text x="770" y="268" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#fed7aa" text-anchor="middle">PV IN (Max 500V)</text>
+  <text x="700" y="298" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#fca5a5">PV+</text>
+  <text x="700" y="366" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#cbd5e1">PV−</text>
+
+  <line x1="230" y1="292" x2="685" y2="292" stroke="#dc2626" stroke-width="7"/>
+  <line x1="230" y1="360" x2="365" y2="360" stroke="#334155" stroke-width="7"/>
+  <line x1="545" y1="360" x2="685" y2="360" stroke="#334155" stroke-width="7"/>
+
+  <rect x="365" y="336" width="180" height="48" rx="6" fill="#475569" stroke="#1e293b" stroke-width="2"/>
+  <rect x="395" y="348" width="120" height="24" rx="3" fill="#b45309" stroke="#f59e0b" stroke-width="1"/>
+  <circle cx="380" cy="360" r="8" fill="#cbd5e1"/><circle cx="530" cy="360" r="8" fill="#cbd5e1"/>
+  <circle cx="408" cy="372" r="5" fill="#fde047"/><circle cx="502" cy="372" r="5" fill="#fde047"/>
+  <text x="455" y="324" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1e293b" text-anchor="middle">SHUNT 100 A / 75 mV</text>
+
+  <rect x="240" y="510" width="435" height="165" rx="12" fill="#273646" stroke="#111827" stroke-width="2"/>
+  <text x="457" y="618" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">PZEM-017 (SISI UKUR DC)</text>
+  <text x="457" y="646" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#cbd5e1" text-anchor="middle">Micro-USB 5V independen bila tegangan PV &lt; 7 V</text>
+
+  <rect x="265" y="492" width="385" height="58" rx="6" fill="#0f766e" stroke="#14b8a6" stroke-width="1.5"/>
+  <text x="315" y="534" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">U+ (PV+)</text>
+  <text x="408" y="534" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">U− (String)</text>
+  <text x="502" y="534" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">I (String)</text>
+  <text x="598" y="534" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">I (IHF6200)</text>
+
+  <circle cx="275" cy="292" r="5" fill="#dc2626"/>
+  <polyline points="275,292 275,450 315,450 315,492" fill="none" stroke="#dc2626" stroke-width="3.5"/>
+  <circle cx="315" cy="360" r="5" fill="#334155"/>
+  <polyline points="315,360 315,432 408,432 408,492" fill="none" stroke="#334155" stroke-width="3.5"/>
+  <polyline points="408,377 408,415 502,415 502,492" fill="none" stroke="#16a34a" stroke-width="3.5"/>
+  <polyline points="502,377 502,435 598,435 598,492" fill="none" stroke="#3b82f6" stroke-width="3.5"/>
+
+  <rect x="60" y="694" width="795" height="50" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="457" y="724" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#92400e" text-anchor="middle">Cocokkan urutan U+ / U− / I1 / I2 pada casing PZEM-017. Firmware menolak Voc ≥ 300 V.</text>
+
+  <!-- Right RS485 -->
+  <rect x="910" y="178" width="855" height="584" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <rect x="935" y="210" width="215" height="310" rx="10" fill="#273646" stroke="#111827" stroke-width="2"/>
+  <text x="1042" y="242" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle">PZEM-017</text>
+  <text x="1042" y="264" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#94a3b8" text-anchor="middle">Port RS485 (Pasif)</text>
+  <circle cx="1136" cy="306" r="6.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><text x="1120" y="311" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="end">A</text>
+  <circle cx="1136" cy="356" r="6.5" fill="#ea580c" stroke="#ffffff" stroke-width="1.5"/><text x="1120" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="end">B</text>
+  <circle cx="1136" cy="410" r="6.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/><text x="1120" y="415" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#fca5a5" text-anchor="end">5V (Lapangan)</text>
+  <circle cx="1136" cy="460" r="6.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1.5"/><text x="1120" y="465" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="end">GND (Lapangan)</text>
+
+  <rect x="1220" y="210" width="275" height="310" rx="10" fill="#155e75" stroke="#0e7490" stroke-width="2"/>
+  <text x="1357" y="242" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">RS485 TERISOLASI</text>
+  <text x="1357" y="262" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" fill="#a5f3fc" text-anchor="middle">Waveshare (C) atau Manual DE</text>
+  <line x1="1357" y1="276" x2="1357" y2="500" stroke="#fde047" stroke-width="2" stroke-dasharray="5 5"/>
+  <circle cx="1234" cy="306" r="6" fill="#fbbf24"/><text x="1248" y="311" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">A+</text>
+  <circle cx="1234" cy="356" r="6" fill="#fbbf24"/><text x="1248" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">B−</text>
+  <circle cx="1234" cy="410" r="6" fill="#fbbf24"/><text x="1248" y="415" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#fca5a5">5V-PV</text>
+  <circle cx="1234" cy="460" r="6" fill="#fbbf24"/><text x="1248" y="465" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#e2e8f0">GND-PV</text>
+  <circle cx="1480" cy="306" r="6" fill="#fbbf24"/><text x="1466" y="311" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="end">RO (RX)</text>
+  <circle cx="1480" cy="356" r="6" fill="#fbbf24"/><text x="1466" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="end">DI (TX)</text>
+  <circle cx="1480" cy="404" r="6" fill="#fbbf24"/><text x="1466" y="409" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#e9d5ff" text-anchor="end">DE+/RE (Ops)</text>
+  <circle cx="1480" cy="450" r="6" fill="#fbbf24"/><text x="1466" y="455" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#fca5a5" text-anchor="end">3V3</text>
+  <circle cx="1480" cy="492" r="6" fill="#fbbf24"/><text x="1466" y="497" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#e2e8f0" text-anchor="end">GND-Host</text>
+
+  <rect x="1555" y="210" width="190" height="310" rx="10" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+  <text x="1650" y="242" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle">ESP32 B</text>
+  <text x="1650" y="264" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#38bdf8" text-anchor="middle">IHF6200 UART2</text>
+  <circle cx="1568" cy="306" r="6" fill="#3b82f6"/><text x="1582" y="311" font-family="DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#93c5fd">GPIO27 (RX)</text>
+  <circle cx="1568" cy="356" r="6" fill="#f59e0b"/><text x="1582" y="361" font-family="DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#fcd34d">GPIO26 (TX)</text>
+  <circle cx="1568" cy="404" r="6" fill="#7c3aed"/><text x="1582" y="409" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#ddd6fe">GPIO23 (DE*)</text>
+  <circle cx="1568" cy="450" r="6" fill="#ef4444"/><text x="1582" y="455" font-family="DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#fca5a5">3V3</text>
+  <circle cx="1568" cy="492" r="6" fill="#94a3b8"/><text x="1582" y="497" font-family="DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#e2e8f0">GND</text>
+
+  <line x1="1143" y1="306" x2="1228" y2="306" stroke="#16a34a" stroke-width="4.5"/>
+  <line x1="1143" y1="356" x2="1228" y2="356" stroke="#ea580c" stroke-width="4.5"/>
+  <line x1="1143" y1="410" x2="1228" y2="410" stroke="#ef4444" stroke-width="4.5"/>
+  <line x1="1143" y1="460" x2="1228" y2="460" stroke="#64748b" stroke-width="4.5"/>
+  <line x1="1486" y1="306" x2="1560" y2="306" stroke="#3b82f6" stroke-width="4.5" marker-end="url(#arr-blue)"/>
+  <line x1="1562" y1="356" x2="1488" y2="356" stroke="#f59e0b" stroke-width="4.5" marker-end="url(#arr-amber)"/>
+  <line x1="1562" y1="404" x2="1488" y2="404" stroke="#7c3aed" stroke-width="3.5" stroke-dasharray="6 4" marker-end="url(#arr-purple)"/>
+  <line x1="1486" y1="450" x2="1562" y2="450" stroke="#ef4444" stroke-width="4.5"/>
+  <line x1="1486" y1="492" x2="1562" y2="492" stroke="#64748b" stroke-width="4.5"/>
+
+  <rect x="935" y="554" width="810" height="84" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="955" y="582" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#1e40af">CATU SISI LAPANGAN 5 V TERISOLASI (&gt;100 mA)</text>
+  <text x="955" y="606" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#334155">Menyuplai 5V/GND port RS485 PZEM-017 + sisi lapangan transceiver terisolasi. Terpisah dari GND ESP32!</text>
+  <text x="955" y="626" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#475569">*Waveshare (C) auto-direction biarkan ENERGY_PV_DE_PIN = -1; transceiver manual set 23.</text>
+
+  <rect x="935" y="654" width="810" height="90" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+  <text x="955" y="682" font-family="DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#92400e">SYARAT KHUSUS PV IHF6200:</text>
+  <text x="955" y="706" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#451a03">1. IHF6200 memiliki input PV s/d 500V DC; jika string Anda ≥ 300V DC (Voc dingin), JANGAN pakai PZEM-017.</text>
+  <text x="955" y="728" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#451a03">2. Isi ENERGY_PV_DESIGN_VOC_V (&lt; 300) &amp; ENERGY_ENABLE_PV 1 setelah verifikasi teknisi.</text>
+
+  <rect x="35" y="782" width="1730" height="78" rx="10" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+  <text x="58" y="812" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#991b1b">LARANGAN KERAS TEGANGAN TINGGI DC &amp; PEMISAHAN GROUND</text>
+  <text x="58" y="838" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#7f1d1d">Jangan hubungkan XY-K485 non-isolated ke string PV aktif, dan jangan sambung GND host ESP32 ke PV− atau GND lapangan!</text>
+
+  <rect x="35" y="878" width="1730" height="106" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="58" y="908" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#1e40af">VERIFIKASI SERIAL CLI IHF6200 (115200 BAUD)</text>
+  <text x="58" y="934" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk memeriksa register shunt 0x0003 (<tspan font-weight="700">100A (0x0000)</tspan>) &amp; telemetri DC; ketik <tspan font-weight="700">diag</tspan> untuk RTT &amp; frame hex.</text>
+  <text x="58" y="960" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#1e293b">• Topik MQTT: <tspan font-weight="700">samoto_energy/ihf6200/pv</tspan>.</text>
+
+  <rect x="35" y="1002" width="1730" height="105" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="58" y="1032" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1e293b">LEGENDA WARNA &amp; NAVIGASI IHF6200</text>
+  <line x1="60" y1="1060" x2="105" y2="1060" stroke="#dc2626" stroke-width="5"/><text x="115" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">PV+ DC</text>
+  <line x1="210" y1="1060" x2="255" y2="1060" stroke="#334155" stroke-width="5"/><text x="265" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">PV− DC</text>
+  <line x1="360" y1="1060" x2="405" y2="1060" stroke="#16a34a" stroke-width="5"/><text x="415" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">RS485 A+</text>
+  <line x1="520" y1="1060" x2="565" y2="1060" stroke="#ea580c" stroke-width="5"/><text x="575" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">RS485 B−</text>
+  <line x1="680" y1="1060" x2="725" y2="1060" stroke="#f59e0b" stroke-width="5"/><text x="735" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART TX</text>
+  <line x1="840" y1="1060" x2="885" y2="1060" stroke="#3b82f6" stroke-width="5"/><text x="895" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART RX</text>
+  <a href="ihf6200-energy-monitor.svg" style="text-decoration:underline"><text x="1040" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">← Arsitektur IHF6200</text></a>
+  <a href="ihf6200-pzem-017-bench-xy-k485.svg" style="text-decoration:underline"><text x="1280" y="1065" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f766e">Uji Meja XY-K485 →</text></a>
+</svg>

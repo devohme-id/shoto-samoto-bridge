@@ -12,10 +12,10 @@ except ImportError:
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HA_DIR = REPO_ROOT / "homeassistant"
-CODEC_HPP = REPO_ROOT / "firmware" / "shoto_samoto_bridge" / "ha_mqtt_codec.hpp"
-CONFIG_H = REPO_ROOT / "firmware" / "shoto_samoto_bridge" / "config.h"
-PLATFORMIO_INI = REPO_ROOT / "firmware" / "shoto_samoto_bridge" / "platformio.ini"
+HA_DIR = REPO_ROOT / "shared" / "homeassistant"
+CODEC_HPP = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "ha_mqtt_codec.hpp"
+CONFIG_H = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "config.h"
+PLATFORMIO_INI = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "platformio.ini"
 
 BUILTIN_LOVELACE_CARDS = {
     "gauge",
@@ -151,11 +151,11 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
 
         raw = cfg_path.read_text(encoding="utf-8")
         for ref in (
-            "automations_shoto_bms.yaml",
+            "automations_shoto_ihf6200.yaml",
             "automations_shoto_ils6300.yaml",
-            "scripts_shoto_bms.yaml",
+            "scripts_shoto_ihf6200.yaml",
             "scripts_shoto_ils6300.yaml",
-            "dashboards/shoto_bms_dashboard.yaml",
+            "dashboards/shoto_ihf6200_dashboard.yaml",
             "dashboards/shoto_ils6300_dashboard.yaml",
         ):
             self.assertIn(ref, raw)
@@ -340,8 +340,8 @@ def walk_lovelace_nodes(
 
 class TestShotoLovelaceDashboard(unittest.TestCase):
     SITE_DASHBOARDS = (
-        ("shoto_ihf6200", HA_DIR / "dashboards" / "shoto_bms_dashboard.yaml", "ils6300"),
-        ("shoto_ils6300", HA_DIR / "dashboards" / "shoto_ils6300_dashboard.yaml", "ihf6200"),
+        ("shoto_ihf6200", REPO_ROOT / "ihf6200" / "homeassistant" / "dashboards" / "shoto_ihf6200_dashboard.yaml", "ils6300"),
+        ("shoto_ils6300", REPO_ROOT / "ils6300" / "homeassistant" / "dashboards" / "shoto_ils6300_dashboard.yaml", "ihf6200"),
     )
 
     def test_dashboard_yaml_structure_and_builtin_cards(self):
@@ -612,8 +612,8 @@ class TestShotoAutomationsAndScripts(unittest.TestCase):
         {
             "dev_id": "shoto_ihf6200",
             "site_name": "PLTS Samoto IHF6200",
-            "automations_path": HA_DIR / "automations_shoto_bms.yaml",
-            "scripts_path": HA_DIR / "scripts_shoto_bms.yaml",
+            "automations_path": REPO_ROOT / "ihf6200" / "homeassistant" / "automations_shoto_ihf6200.yaml",
+            "scripts_path": REPO_ROOT / "ihf6200" / "homeassistant" / "scripts_shoto_ihf6200.yaml",
             "auto_prefix": "shoto_bms",
             "script_prefix": "shoto",
             "forbidden_tag": "ils6300",
@@ -621,8 +621,8 @@ class TestShotoAutomationsAndScripts(unittest.TestCase):
         {
             "dev_id": "shoto_ils6300",
             "site_name": "PLTS Samoto ILS6300",
-            "automations_path": HA_DIR / "automations_shoto_ils6300.yaml",
-            "scripts_path": HA_DIR / "scripts_shoto_ils6300.yaml",
+            "automations_path": REPO_ROOT / "ils6300" / "homeassistant" / "automations_shoto_ils6300.yaml",
+            "scripts_path": REPO_ROOT / "ils6300" / "homeassistant" / "scripts_shoto_ils6300.yaml",
             "auto_prefix": "shoto_ils6300",
             "script_prefix": "shoto_ils6300",
             "forbidden_tag": "ihf6200",
@@ -963,8 +963,8 @@ class TestShotoAutomationsAndScripts(unittest.TestCase):
 
 
 class TestWikiAndDiagnosticDocs(unittest.TestCase):
-    WIKI_PATH = REPO_ROOT / "docs" / "WIKI-SHOTO-SAMOTO.html"
-    GUIDE_HA_PATH = REPO_ROOT / "docs" / "guides" / "GUIDE-HOME-ASSISTANT.md"
+    WIKI_PATH = REPO_ROOT / "shared" / "docs" / "WIKI-SHOTO-SAMOTO.html"
+    GUIDE_HA_PATH = REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-HOME-ASSISTANT.md"
 
     def test_guide_ha_contains_52v_error04_case_study(self):
         guide_text = self.GUIDE_HA_PATH.read_text(encoding="utf-8")
@@ -1032,7 +1032,7 @@ class TestWikiAndDiagnosticDocs(unittest.TestCase):
         self.assertEqual(len(parser.article_ids), 12)
         self.assertEqual(len(set(parser.article_ids)), 12)
         self.assertEqual(parser.toc_targets, parser.article_ids)
-        self.assertIn("../README.md", parser.document_links)
+        self.assertIn("../../README.md", parser.document_links)
         for href in parser.document_links:
             with self.subTest(href=href):
                 self.assertTrue((self.WIKI_PATH.parent / href).exists(), f"Broken Wiki link: {href}")
@@ -1058,7 +1058,7 @@ class TestWikiAndDiagnosticDocs(unittest.TestCase):
             self.assertIn(required_phrase, raw)
 
         # Ensure secrets from secrets.h (if present locally) are never embedded in the Wiki
-        secrets_path = REPO_ROOT / "firmware" / "shoto_samoto_bridge" / "secrets.h"
+        secrets_path = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "secrets.h"
         if secrets_path.is_file():
             sec_text = secrets_path.read_text(encoding="utf-8")
             for key in ("WIFI_PASS", "MQTT_PASS", "OTA_PASS"):

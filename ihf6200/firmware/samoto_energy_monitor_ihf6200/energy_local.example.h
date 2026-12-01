@@ -1,0 +1,1 @@
+../../../shared/firmware/samoto_energy_monitor/energy_local.example.h

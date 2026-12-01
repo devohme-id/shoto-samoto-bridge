@@ -1,6 +1,8 @@
+import re
 import unittest
+import xml.etree.ElementTree as ET
 
-from test_ha_artifacts import HA_DIR, REPO_ROOT, load_yaml_file
+from test_ha_artifacts import REPO_ROOT, load_yaml_file
 
 
 class TestSamotoEnergy(unittest.TestCase):
@@ -10,8 +12,9 @@ class TestSamotoEnergy(unittest.TestCase):
             with self.subTest(site=site):
                 prefix = f"samoto_energy_{site}"
                 topics = f"samoto_energy/{site}"
-                package = load_yaml_file(HA_DIR / "packages" / f"{prefix}.yaml")
-                dashboard = load_yaml_file(HA_DIR / "dashboards" / f"{prefix}_dashboard.yaml")
+                site_ha = REPO_ROOT / site / "homeassistant"
+                package = load_yaml_file(site_ha / "packages" / f"{prefix}.yaml")
+                dashboard = load_yaml_file(site_ha / "dashboards" / f"{prefix}_dashboard.yaml")
                 sensors = {item["default_entity_id"]: item for item in package["mqtt"]["sensor"]}
                 self.assertEqual(len(sensors), len(package["mqtt"]["sensor"]))
                 supplied = set(sensors) | {f"sensor.{key}" for key in package["utility_meter"]}
@@ -50,17 +53,106 @@ class TestSamotoEnergy(unittest.TestCase):
                 self.assertEqual(pv_status["expire_after"], 20)
 
     def test_profile_topics_and_default_meter_gates(self):
-        firmware = REPO_ROOT / "firmware" / "samoto_energy_monitor"
+        firmware = REPO_ROOT / "shared" / "firmware" / "samoto_energy_monitor"
         settings = (firmware / "energy_local.example.h").read_text()
         for channel in ("GRID", "PV", "LOAD"):
             self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", settings)
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 profile = (firmware / "profiles" / f"{site}.h").read_text()
-                package = load_yaml_file(HA_DIR / "packages" / f"samoto_energy_{site}.yaml")
+                package = load_yaml_file(REPO_ROOT / site / "homeassistant" / "packages" / f"samoto_energy_{site}.yaml")
                 sensor = package["mqtt"]["sensor"][0]
                 self.assertEqual(sensor["device"]["identifiers"], [f"samoto_energy_{site}"])
                 self.assertIn(f'"{sensor["device"]["identifiers"][0]}"', profile)
                 self.assertIn(f'"{sensor["device"]["name"]}"', profile)
                 self.assertIn(f'"samoto_energy/{site}"', profile)
                 self.assertIn(f'"samoto-energy-{site}"', profile)
+
+    def test_obsolete_removed_and_symlinks_valid(self):
+        for obsolete in (
+            REPO_ROOT / "firmware",
+            REPO_ROOT / "homeassistant",
+            REPO_ROOT / "docs",
+            REPO_ROOT / "shared" / "docs" / "diagrams" / "samoto-four-uart-sc16is752.svg",
+            REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-UNO-R3-WIFI.md",
+            REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-A-DIY-PRINT.pdf",
+        ):
+            self.assertFalse(obsolete.exists(), f"Obsolete artifact should be removed: {obsolete}")
+
+        for site in ("ihf6200", "ils6300"):
+            for folder_prefix in ("shoto_samoto_bridge", "samoto_energy_monitor"):
+                site_dir = REPO_ROOT / site / "firmware" / f"{folder_prefix}_{site}"
+                self.assertTrue(site_dir.is_dir(), f"Missing firmware folder: {site_dir}")
+                symlinks = [item for item in site_dir.iterdir() if item.is_symlink()]
+                self.assertGreater(len(symlinks), 0, f"Expected symlinks in {site_dir}")
+                for item in symlinks:
+                    self.assertTrue(item.resolve().exists(), f"Broken symlink: {item}")
+
+    def test_energy_firmware_cli_commands_and_nonblocking_loop(self):
+        firmware = REPO_ROOT / "shared" / "firmware" / "samoto_energy_monitor"
+        ino = (firmware / "samoto_energy_monitor.ino").read_text(encoding="utf-8")
+        settings = (firmware / "energy_settings.hpp").read_text(encoding="utf-8")
+        self.assertIn("#define ENERGY_PV_DE_PIN -1", settings)
+
+        for cmd in (
+            '"help"',
+            '"status"',
+            '"diag"',
+            '"pins"',
+            '"net"',
+            '"mqtt"',
+            '"mqtt republish"',
+            '"poll"',
+            '"raw"',
+            '"autolog"',
+            '"resetdiag"',
+            '"reboot"',
+            '"grid"',
+            '"pv"',
+            '"scan"',
+        ):
+            self.assertIn(cmd, ino, f"Missing Serial CLI command handler: {cmd}")
+
+        # Ensure loop() handles Serial CLI before network checks and does not early-return on disconnected Wi-Fi/MQTT.
+        loop_match = re.search(r"void\s+loop\s*\(\s*\)\s*\{(.*?)\n\}", ino, re.DOTALL)
+        self.assertIsNotNone(loop_match)
+        loop_body = loop_match.group(1)
+        self.assertIn("handleSerialCli();", loop_body)
+        self.assertLess(loop_body.index("handleSerialCli();"), loop_body.index("runPollCycle();"))
+        self.assertNotIn("return;", loop_body, "loop() must not early-return when Wi-Fi/MQTT is down")
+
+    def test_energy_svg_diagrams_valid_xml_standardized_and_links_exist(self):
+        for site, other in (("ihf6200", "ils6300"), ("ils6300", "ihf6200")):
+            diagrams_dir = REPO_ROOT / site / "docs" / "diagrams"
+            expected_svgs = (
+                f"{site}-bridge.svg",
+                f"{site}-energy-monitor.svg",
+                f"{site}-pzem-004t-pln.svg",
+                f"{site}-pzem-017-pv.svg",
+                f"{site}-pzem-017-bench-xy-k485.svg",
+            )
+            for svg_name in expected_svgs:
+                svg_path = diagrams_dir / svg_name
+                with self.subTest(site=site, svg=svg_name):
+                    self.assertTrue(svg_path.is_file(), f"Missing SVG diagram: {svg_path}")
+                    raw = svg_path.read_text(encoding="utf-8")
+                    ET.fromstring(raw)  # Validate well-formed XML
+                    self.assertIn("#0f2740", raw, f"{svg_name} must use standardized bridge header #0f2740")
+                    self.assertIn("#f4f7fb", raw, f"{svg_name} must use standardized bridge background #f4f7fb")
+                    self.assertNotIn(other, raw.lower(), f"Cross-site reference '{other}' found in {svg_path}")
+                    for href in re.findall(r'href="([^"]+)"', raw):
+                        if not href.startswith("#"):
+                            self.assertTrue((diagrams_dir / href).resolve().is_file(), f"Broken SVG link {href} in {svg_name}")
+
+        shared_diagrams_dir = REPO_ROOT / "shared" / "docs" / "diagrams"
+        for svg_name in ("samoto-energy-pzem-004t-pln-dua-xy-k485.svg", "samoto-energy-pzem-004t-xy-k485.svg"):
+            svg_path = shared_diagrams_dir / svg_name
+            with self.subTest(svg=svg_name):
+                self.assertTrue(svg_path.is_file(), f"Missing SVG diagram: {svg_path}")
+                raw = svg_path.read_text(encoding="utf-8")
+                ET.fromstring(raw)
+                self.assertIn("#0f2740", raw, f"{svg_name} must use standardized bridge header #0f2740")
+                self.assertIn("#f4f7fb", raw, f"{svg_name} must use standardized bridge background #f4f7fb")
+                for href in re.findall(r'href="([^"]+)"', raw):
+                    if not href.startswith("#"):
+                        self.assertTrue((shared_diagrams_dir / href).resolve().is_file(), f"Broken SVG link {href} in {svg_name}")

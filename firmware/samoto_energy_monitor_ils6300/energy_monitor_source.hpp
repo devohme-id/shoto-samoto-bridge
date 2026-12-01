@@ -1,1 +1,0 @@
-../samoto_energy_monitor/samoto_energy_monitor.ino

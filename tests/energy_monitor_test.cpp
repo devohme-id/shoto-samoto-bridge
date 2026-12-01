@@ -1,4 +1,4 @@
-#include "../firmware/samoto_energy_monitor/pzem_protocol.hpp"
+#include "../shared/firmware/samoto_energy_monitor/pzem_protocol.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -86,5 +86,45 @@ int main() {
     assert(!energy::validResponse(shunt, sizeof(shunt), 0x01, Read::Pv));
     const uint8_t exceptionFrame[] = {0x01, 0x84, 0x02, 0xC2, 0xC1};
     assert(!energy::decodeAc(exceptionFrame, sizeof(exceptionFrame), 0x01, sample));
+
+    // New CLI diagnostic helpers in pzem_protocol.hpp
+    ac[20] = 0x4E;
+    ac[19] = 0x00;
+    ac[21] = 0xFF;
+    ac[22] = 0xFF; // alarm = 0xFFFF
+    setCrc(ac);
+    assert(energy::decodeAcAlarm(ac, sizeof(ac)) == 0xFFFF);
+    assert(energy::decodeAcAlarm(nullptr, 25) == 0);
+    assert(energy::decodeAcAlarm(ac, 22) == 0);
+
+    pv[15] = 0xFF;
+    pv[16] = 0xFF; // OV alarm = 0xFFFF
+    pv[17] = 0x00;
+    pv[18] = 0x00; // UV alarm = 0x0000
+    setCrc(pv);
+    uint16_t ovAlarm = 0;
+    uint16_t uvAlarm = 1;
+    assert(energy::decodePvAlarms(pv, sizeof(pv), ovAlarm, uvAlarm));
+    assert(ovAlarm == 0xFFFF && uvAlarm == 0x0000);
+    assert(!energy::decodePvAlarms(pv, 18, ovAlarm, uvAlarm));
+
+    uint16_t shuntCode = 99;
+    shunt[4] = 0;
+    setCrc(shunt);
+    assert(energy::decodePvShuntCode(shunt, sizeof(shunt), 0xF8, shuntCode) && shuntCode == 0);
+    assert(std::strcmp(energy::shuntCodeName(0), "100A (0x0000)") == 0);
+    assert(std::strcmp(energy::shuntCodeName(1), "50A (0x0001)") == 0);
+    assert(std::strcmp(energy::shuntCodeName(2), "200A (0x0002)") == 0);
+    assert(std::strcmp(energy::shuntCodeName(3), "300A (0x0003)") == 0);
+    assert(std::strcmp(energy::shuntCodeName(9), "unknown") == 0);
+
+    char hexBuf[12];
+    assert(energy::formatHexFrame(acRead, 8, hexBuf, sizeof(hexBuf)) == 11);
+    assert(std::strcmp(hexBuf, "01 04 00 00") == 0);
+    char fullHex[32];
+    assert(energy::formatHexFrame(acRead, 8, fullHex, sizeof(fullHex)) == 23);
+    assert(std::strcmp(fullHex, "01 04 00 00 00 0A 70 0D") == 0);
+    assert(energy::formatHexFrame(acRead, 0, fullHex, sizeof(fullHex)) == 0 && fullHex[0] == '\0');
+
     std::cout << "PZEM read-only protocol and telemetry PASS\n";
 }

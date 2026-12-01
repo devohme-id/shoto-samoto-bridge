@@ -1,1 +1,0 @@
-../samoto_energy_monitor/energy_settings.hpp

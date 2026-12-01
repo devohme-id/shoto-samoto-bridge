@@ -1,0 +1,43 @@
+#pragma once
+
+// Sketch bernama per inverter dan PlatformIO sudah memilih profil.
+// Aktifkan satu macro hanya saat memakai sketch umum di Arduino IDE.
+// #define ENERGY_SITE_IHF6200
+// #define ENERGY_SITE_ILS6300
+
+#define ENERGY_WIFI_SSID ""
+#define ENERGY_WIFI_PASSWORD ""
+#define ENERGY_MQTT_HOST ""
+#define ENERGY_MQTT_PORT 1883
+#define ENERGY_MQTT_USER ""
+#define ENERGY_MQTT_PASSWORD ""
+
+// Mulai komisioning lewat USB dengan semua meter nonaktif.
+#ifndef ENERGY_ENABLE_GRID
+#define ENERGY_ENABLE_GRID 0
+#endif
+#ifndef ENERGY_ENABLE_LOAD
+#define ENERGY_ENABLE_LOAD 0
+#endif
+
+// Isi Voc desain maksimum pada suhu terendah setelah instalasi disetujui teknisi.
+#ifndef ENERGY_ENABLE_PV
+#define ENERGY_ENABLE_PV 0
+#endif
+#ifndef ENERGY_PV_DESIGN_VOC_V
+#define ENERGY_PV_DESIGN_VOC_V 0
+#endif
+
+// Masing-masing UART/RS485 hanya memiliki satu meter.
+#define ENERGY_GRID_ADDR 0xF8
+#define ENERGY_LOAD_ADDR 0xF8
+#define ENERGY_PV_ADDR 0xF8
+
+// Default -1 untuk XY-K485 auto-direction (seperti bridge). Set 23 jika memakai transceiver manual DE+/RE.
+#ifndef ENERGY_PV_DE_PIN
+#define ENERGY_PV_DE_PIN -1
+#endif
+
+// Set 1 untuk debug PZEM di Serial Monitor (115200 baud) tanpa Wi-Fi/MQTT/HA.
+// Catatan: Serial CLI (help, status, diag, grid, pv, scan, raw, pins) tetap aktif pada mode 0 maupun 1.
+// #define ENERGY_DEBUG_SERIAL_ONLY 1

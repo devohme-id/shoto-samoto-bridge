@@ -1,1 +1,0 @@
-../shoto_samoto_bridge/ha_mqtt_codec.hpp

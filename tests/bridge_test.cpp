@@ -1,4 +1,4 @@
-#include "../firmware/shoto_samoto_bridge/bridge_protocols.hpp"
+#include "../shared/firmware/shoto_samoto_bridge/bridge_protocols.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>

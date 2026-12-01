@@ -1,1 +1,0 @@
-../shoto_samoto_bridge/shoto_samoto_bridge.ino
