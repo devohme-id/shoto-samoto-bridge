@@ -323,6 +323,11 @@ struct JsonWriter {
         append_cstr(raw_json);
     }
 
+    void kv_null(const char* key) {
+        begin_key(key);
+        append_raw("null", 4u);
+    }
+
     size_t finish(size_t max_bytes = HA_MQTT_MAX_PAYLOAD) {
         append_raw("}", 1u);
         if (!ok || pos > max_bytes) {
@@ -495,31 +500,55 @@ inline size_t build_bank_state_json(
     w.kv_bool("valid", bank.core.valid);
     w.kv_bool("has_telem", bank.has_telemetry);
     w.kv_u32("packs", bank.pack_count);
-    w.kv_f2("v", bank.bus_v);
-    w.kv_f2("i", disp_i);
-    w.kv_f1("p", power_w);
-    w.kv_f1("soc", disp_soc);
-    w.kv_f1("raw_soc", bank.raw_soc);
-    w.kv_f1("soh", bank.soh);
-    w.kv_f1("cap_ah", bank.core.capacity_ah);
-    w.kv_f1("rem_ah", bank.rem_cap_ah);
+    if (bank.has_telemetry) {
+        w.kv_f2("v", bank.bus_v);
+        w.kv_f2("i", disp_i);
+        w.kv_f1("p", power_w);
+        w.kv_f1("soc", disp_soc);
+        w.kv_f1("raw_soc", bank.raw_soc);
+        w.kv_f1("soh", bank.soh);
+        w.kv_f1("cap_ah", bank.core.capacity_ah);
+        w.kv_f1("rem_ah", bank.rem_cap_ah);
+    } else {
+        w.kv_null("v");
+        w.kv_null("i");
+        w.kv_null("p");
+        w.kv_null("soc");
+        w.kv_null("raw_soc");
+        w.kv_null("soh");
+        w.kv_f1("cap_ah", bank.core.capacity_ah);
+        w.kv_null("rem_ah");
+    }
     w.kv_f2("cvl", bank.core.cvl);
     w.kv_f2("dvl", bank.core.dvl);
     w.kv_f1("ccl", bank.core.ccl);
     w.kv_f1("dcl", bank.core.dcl);
     w.kv_bool("chg", bank.core.charge);
     w.kv_bool("dis", bank.core.discharge);
-    w.kv_f1("t_min", bank.min_temp_c);
-    w.kv_f1("t_max", bank.max_temp_c);
-    w.kv_f1("t_avg", bank.avg_temp_c);
-    w.kv_u32("c_min_mv", bank.min_cell_mv);
-    w.kv_u32("c_max_mv", bank.max_cell_mv);
-    w.kv_u32("c_dv_mv", dv_mv);
+    if (bank.has_telemetry) {
+        w.kv_f1("t_min", bank.min_temp_c);
+        w.kv_f1("t_max", bank.max_temp_c);
+        w.kv_f1("t_avg", bank.avg_temp_c);
+        w.kv_u32("c_min_mv", bank.min_cell_mv);
+        w.kv_u32("c_max_mv", bank.max_cell_mv);
+        w.kv_u32("c_dv_mv", dv_mv);
+    } else {
+        w.kv_null("t_min");
+        w.kv_null("t_max");
+        w.kv_null("t_avg");
+        w.kv_null("c_min_mv");
+        w.kv_null("c_max_mv");
+        w.kv_null("c_dv_mv");
+    }
     w.kv_u32("c_min_p", bank.min_cell_pack);
     w.kv_u32("c_min_i", bank.min_cell_idx);
     w.kv_u32("c_max_p", bank.max_cell_pack);
     w.kv_u32("c_max_i", bank.max_cell_idx);
-    w.kv_u32("cyc", bank.cycles);
+    if (bank.has_telemetry) {
+        w.kv_u32("cyc", bank.cycles);
+    } else {
+        w.kv_null("cyc");
+    }
     w.kv_u32("warn", bank.warn_flags);
     w.kv_u32("prot", bank.prot_flags);
     w.kv_u32("fault", bank.fault_flags);
@@ -591,35 +620,62 @@ inline size_t build_pack_state_json(
         : 0u;
 
     ha_detail::JsonWriter w(out, cap);
+    const bool pack_has_telem = online && p.core.complete;
     w.kv_u32("slot", slot_1based);
     w.kv_u32("addr", p.addr);
     w.kv_bool("online", online);
     w.kv_str("proto", ha_proto_name(p.detected_proto));
     w.kv_u32("age_ms", age_ms);
     w.kv_u32("miss", miss_cnt);
-    w.kv_f2("v", p.core.bus_v);
-    w.kv_f2("i", p.core.bus_a);
-    w.kv_f1("soc", p.core.soc);
-    w.kv_f1("soh", p.ext.soh);
-    w.kv_f1("cap_ah", p.core.capacity_ah);
-    w.kv_f1("rem_ah", p.ext.rem_cap_ah);
-    w.kv_u32("cyc", p.ext.cycles);
+    if (pack_has_telem) {
+        w.kv_f2("v", p.core.bus_v);
+        w.kv_f2("i", p.core.bus_a);
+        w.kv_f1("soc", p.core.soc);
+        w.kv_f1("soh", p.ext.soh);
+        w.kv_f1("cap_ah", p.core.capacity_ah);
+        w.kv_f1("rem_ah", p.ext.rem_cap_ah);
+        w.kv_u32("cyc", p.ext.cycles);
+    } else {
+        w.kv_null("v");
+        w.kv_null("i");
+        w.kv_null("soc");
+        w.kv_null("soh");
+        w.kv_f1("cap_ah", p.core.capacity_ah);
+        w.kv_null("rem_ah");
+        w.kv_null("cyc");
+    }
     w.kv_bool("crit", p.core.critical);
     w.kv_bool("chg", p.core.allow_charge);
     w.kv_bool("dis", p.core.allow_discharge);
-    w.kv_f1("t_min", p.ext.min_temp_c);
-    w.kv_f1("t_max", p.ext.max_temp_c);
-    w.kv_f1("t_avg", p.ext.avg_temp_c);
-    w.kv_u32("t_cnt", p.ext.temp_count);
-    for (uint8_t k = 0u; k < 5u; ++k) {
-        char tk[4];
-        std::snprintf(tk, sizeof(tk), "t%u", static_cast<unsigned>(k + 1u));
-        w.kv_f1(tk, p.ext.temps_c[k]);
+    if (pack_has_telem) {
+        w.kv_f1("t_min", p.ext.min_temp_c);
+        w.kv_f1("t_max", p.ext.max_temp_c);
+        w.kv_f1("t_avg", p.ext.avg_temp_c);
+        w.kv_u32("t_cnt", p.ext.temp_count);
+        for (uint8_t k = 0u; k < 5u; ++k) {
+            char tk[4];
+            std::snprintf(tk, sizeof(tk), "t%u", static_cast<unsigned>(k + 1u));
+            w.kv_f1(tk, p.ext.temps_c[k]);
+        }
+        w.kv_u32("c_cnt", p.ext.cell_count);
+        w.kv_u32("c_min_mv", p.ext.min_cell_mv);
+        w.kv_u32("c_max_mv", p.ext.max_cell_mv);
+        w.kv_u32("c_dv_mv", dv_mv);
+    } else {
+        w.kv_null("t_min");
+        w.kv_null("t_max");
+        w.kv_null("t_avg");
+        w.kv_u32("t_cnt", p.ext.temp_count);
+        for (uint8_t k = 0u; k < 5u; ++k) {
+            char tk[4];
+            std::snprintf(tk, sizeof(tk), "t%u", static_cast<unsigned>(k + 1u));
+            w.kv_null(tk);
+        }
+        w.kv_u32("c_cnt", p.ext.cell_count);
+        w.kv_null("c_min_mv");
+        w.kv_null("c_max_mv");
+        w.kv_null("c_dv_mv");
     }
-    w.kv_u32("c_cnt", p.ext.cell_count);
-    w.kv_u32("c_min_mv", p.ext.min_cell_mv);
-    w.kv_u32("c_max_mv", p.ext.max_cell_mv);
-    w.kv_u32("c_dv_mv", dv_mv);
     w.kv_u32("c_min_i", p.ext.min_cell_idx);
     w.kv_u32("c_max_i", p.ext.max_cell_idx);
     w.kv_u32("warn", p.ext.warn_flags);
@@ -768,14 +824,14 @@ inline const char* ha_component_name(HaDiscoveryType t) {
 
 static const HaDiscoveryDesc kGlobalDiscovery[] = {
     // Bank live telemetry
-    {HA_DISC_SENSOR,        "bank_soc",            "Bank SOC",            "bank", "{{ value_json.soc }}",        "%",      "battery",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_raw_soc",        "Bank Raw SOC",        "bank", "{{ value_json.raw_soc }}",    "%",      "battery",     "measurement",      "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_voltage",        "Bank Voltage",        "bank", "{{ value_json.v }}",          "V",      "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_current",        "Bank Current",        "bank", "{{ value_json.i }}",          "A",      "current",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_power",          "Bank Power",          "bank", "{{ value_json.p }}",          "W",      "power",       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_soh",            "Bank SOH",            "bank", "{{ value_json.soh }}",        "%",      nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_soc",            "Bank SOC",            "bank", "{{ value_json.soc if value_json.soc is number else none }}",          "%",      "battery",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_raw_soc",        "Bank Raw SOC",        "bank", "{{ value_json.raw_soc if value_json.raw_soc is number else none }}",  "%",      "battery",     "measurement",      "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_voltage",        "Bank Voltage",        "bank", "{{ value_json.v if value_json.v is number else none }}",              "V",      "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_current",        "Bank Current",        "bank", "{{ value_json.i if value_json.i is number else none }}",              "A",      "current",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_power",          "Bank Power",          "bank", "{{ value_json.p if value_json.p is number else none }}",              "W",      "power",       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_soh",            "Bank SOH",            "bank", "{{ value_json.soh if value_json.soh is number else none }}",          "%",      nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_capacity_ah",    "Bank Capacity",       "bank", "{{ value_json.cap_ah }}",     "Ah",     nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_rem_cap_ah",     "Bank Remaining Ah",   "bank", "{{ value_json.rem_ah }}",     "Ah",     nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_rem_cap_ah",     "Bank Remaining Ah",   "bank", "{{ value_json.rem_ah if value_json.rem_ah is number else none }}",    "Ah",     nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BINARY_SENSOR, "bank_valid",          "Bank Valid",          "bank", "{{ 'ON' if value_json.valid else 'OFF' }}", nullptr, nullptr, nullptr,    nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_inhibit_reason", "Bank Inhibit Reason", "bank", "{{ value_json.inh }}",        nullptr,  nullptr,       nullptr,            nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_pack_count",     "Bank Online Packs",   "bank", "{{ value_json.packs }}",      nullptr,  nullptr,       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
@@ -785,13 +841,13 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
     {HA_DISC_SENSOR,        "bank_dcl",            "Bank DCL",            "bank", "{{ value_json.dcl }}",        "A",      "current",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BINARY_SENSOR, "bank_allow_charge",   "Bank Allow Charge",   "bank", "{{ 'ON' if value_json.chg else 'OFF' }}", nullptr, nullptr, nullptr,      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BINARY_SENSOR, "bank_allow_discharge","Bank Allow Discharge","bank", "{{ 'ON' if value_json.dis else 'OFF' }}", nullptr, nullptr, nullptr,      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_temp_min",       "Bank Temp Min",       "bank", "{{ value_json.t_min }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_temp_max",       "Bank Temp Max",       "bank", "{{ value_json.t_max }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_temp_avg",       "Bank Temp Avg",       "bank", "{{ value_json.t_avg }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_cell_min_mv",    "Bank Cell Min",       "bank", "{{ value_json.c_min_mv }}",   "mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_cell_max_mv",    "Bank Cell Max",       "bank", "{{ value_json.c_max_mv }}",   "mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_cell_dv_mv",     "Bank Cell Delta V",   "bank", "{{ value_json.c_dv_mv }}",    "mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "bank_cycles",         "Bank Cycles",         "bank", "{{ value_json.cyc }}",        nullptr,  nullptr,       "total_increasing", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_temp_min",       "Bank Temp Min",       "bank", "{{ value_json.t_min if value_json.t_min is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_temp_max",       "Bank Temp Max",       "bank", "{{ value_json.t_max if value_json.t_max is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_temp_avg",       "Bank Temp Avg",       "bank", "{{ value_json.t_avg if value_json.t_avg is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_cell_min_mv",    "Bank Cell Min",       "bank", "{{ value_json.c_min_mv if value_json.c_min_mv is number else none }}","mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_cell_max_mv",    "Bank Cell Max",       "bank", "{{ value_json.c_max_mv if value_json.c_max_mv is number else none }}","mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_cell_dv_mv",     "Bank Cell Delta V",   "bank", "{{ value_json.c_dv_mv if value_json.c_dv_mv is number else none }}",  "mV",     "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_cycles",         "Bank Cycles",         "bank", "{{ value_json.cyc if value_json.cyc is number else none }}",          nullptr,  nullptr,       "total_increasing", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_warn_flags",     "Bank Warn Flags",     "bank", "{{ value_json.warn }}",       nullptr,  nullptr,       nullptr,            "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_prot_flags",     "Bank Prot Flags",     "bank", "{{ value_json.prot }}",       nullptr,  nullptr,       nullptr,            "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_fault_flags",    "Bank Fault Flags",    "bank", "{{ value_json.fault }}",      nullptr,  nullptr,       nullptr,            "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
@@ -842,12 +898,12 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
 
 static const HaDiscoveryDesc kPackStaticDesc[] = {
     {HA_DISC_BINARY_SENSOR, "online",            "Online",              "state",  "{{ 'ON' if value_json.online else 'OFF' }}", nullptr, "connectivity", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "voltage",           "Voltage",             "state",  "{{ value_json.v }}",        "V",  "voltage", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "current",           "Current",             "state",  "{{ value_json.i }}",        "A",  "current", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "soc",               "SOC",                 "state",  "{{ value_json.soc }}",      "%",  "battery", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "soh",               "SOH",                 "state",  "{{ value_json.soh }}",      "%",  nullptr,   "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "rem_cap_ah",        "Remaining Ah",        "state",  "{{ value_json.rem_ah }}",   "Ah", nullptr,   "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_SENSOR,        "cycles",            "Cycles",              "state",  "{{ value_json.cyc }}",      nullptr, nullptr,"total_increasing", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "voltage",           "Voltage",             "state",  "{{ value_json.v if value_json.v is number else none }}",          "V",  "voltage", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "current",           "Current",             "state",  "{{ value_json.i if value_json.i is number else none }}",          "A",  "current", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "soc",               "SOC",                 "state",  "{{ value_json.soc if value_json.soc is number else none }}",      "%",  "battery", "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "soh",               "SOH",                 "state",  "{{ value_json.soh if value_json.soh is number else none }}",      "%",  nullptr,   "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "rem_cap_ah",        "Remaining Ah",        "state",  "{{ value_json.rem_ah if value_json.rem_ah is number else none }}", "Ah", nullptr,   "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "cycles",            "Cycles",              "state",  "{{ value_json.cyc if value_json.cyc is number else none }}",      nullptr, nullptr,"total_increasing", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "prot_flags",        "Prot Flags",          "state",  "{{ value_json.prot }}",     nullptr, nullptr, nullptr,           "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "fault_flags",       "Fault Flags",         "state",  "{{ value_json.fault }}",    nullptr, nullptr, nullptr,           "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "warn_flags",        "Warn Flags",          "state",  "{{ value_json.warn }}",     nullptr, nullptr, nullptr,           "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
@@ -891,7 +947,7 @@ inline bool build_ha_discovery_payload(
     char obj_buf[48] = "";
     char name_buf[48] = "";
     char state_sub_buf[32] = "";
-    char tpl_buf[48] = "";
+    char tpl_buf[80] = "";
     char press_buf[8] = "";
 
     if (idx < ha_detail::kGlobalDiscoveryCount) {
@@ -926,8 +982,9 @@ inline bool build_ha_discovery_payload(
                           static_cast<unsigned>(slot), static_cast<unsigned>(t));
             std::snprintf(state_sub_buf, sizeof(state_sub_buf), "pack%u/state",
                           static_cast<unsigned>(slot));
-            std::snprintf(tpl_buf, sizeof(tpl_buf), "{{ value_json.t%u }}",
-                          static_cast<unsigned>(t));
+            std::snprintf(tpl_buf, sizeof(tpl_buf),
+                          "{{ value_json.t%u if value_json.t%u is number else none }}",
+                          static_cast<unsigned>(t), static_cast<unsigned>(t));
             desc.type = HA_DISC_SENSOR;
             desc.obj_id = obj_buf;
             desc.name = name_buf;

@@ -43,7 +43,7 @@
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.1.0";
+static constexpr const char* SW_VERSION = "3.2.0";
 static constexpr uint8_t MAX_PACKS = MAX_SUPPORTED_PACKS;
 static_assert(
     POLICY_FRESHNESS_MS >= (PACK_OFFLINE_MISSES > 1 ? (PACK_OFFLINE_MISSES - 1) : 1) * (POLL_INTERVAL_MS + 2500UL),
@@ -84,8 +84,11 @@ static bool g_raw_log = false;
 static bool g_bat_raw_log = false;
 static std::atomic<bool> g_auto_cell_log{AUTO_LOG_CELLS};
 static bool g_tbd_locked_no_wake = false;
+static uint8_t g_tbd_locked_hdr = 0u;
+static std::atomic<bool> g_initial_scan_done{false};
 static std::atomic<uint32_t> g_bat_poll_ok{0u};
 static std::atomic<uint32_t> g_bat_poll_fail{0u};
+static std::atomic<uint32_t> g_bat_retry_ok{0u};
 static std::atomic<uint32_t> g_inv_req_count{0u};
 static std::atomic<uint32_t> g_inv_resp_count{0u};
 static std::atomic<uint32_t> g_inv_raw_bytes{0u};
@@ -204,8 +207,17 @@ static size_t uart_transact(
 
     uint32_t start = millis();
     uint32_t last_byte = start;
+    const uint32_t max_total_ms = wait_ms + 220u;
     size_t n = 0;
-    while ((millis() - start) < wait_ms && n < rx_cap) {
+    while (n < rx_cap) {
+        uint32_t now = millis();
+        uint32_t elapsed = now - start;
+        if (n == 0u) {
+            if (elapsed >= wait_ms) break;
+        } else {
+            if (elapsed >= max_total_ms) break;
+            if (n >= 6u && (now - last_byte) > 65u) break;
+        }
         if (port.available()) {
             int b = port.read();
             if (b >= 0) {
@@ -213,7 +225,6 @@ static size_t uart_transact(
                 last_byte = millis();
             }
         } else {
-            if (n >= 6 && (millis() - last_byte) > 65) break;
             vTaskDelay(pdMS_TO_TICKS(2));
         }
     }
@@ -246,7 +257,7 @@ static const char* proto_name(ShotoProtoKind p) {
 
 static bool poll_single_pack(
     ShotoProtoKind proto, uint8_t addr, const PolicyLimits& lim, PackState& out,
-    uint32_t wait_override_ms = 0)
+    uint32_t wait_override_ms = 0, bool allow_retry = false)
 {
     uint8_t rx[256];
     if (proto == PROTO_MODBUS_V12) {
@@ -259,13 +270,40 @@ static bool poll_single_pack(
     if (proto == PROTO_TBD_BINARY) {
         // SD-BA430 / BMS PLUS V1.634 responds immediately WITHOUT 0xAA prefix (0xAA breaks its parser!).
         uint32_t w = (wait_override_ms > 0u) ? wait_override_ms : 500u;
-        for (uint8_t hdr : {uint8_t(0x7C), uint8_t(0x7E)}) {
+        if (g_tbd_locked_hdr != 0u) {
             uint8_t tx[6];
-            build_tbd_binary_req(addr, hdr, 0x01, tx);
+            build_tbd_binary_req(addr, g_tbd_locked_hdr, 0x01, tx);
             size_t n = uart_transact(BatSerial, tx, sizeof(tx), rx, sizeof(rx), w, true);
             if (parse_tbd_binary_resp(rx, n, addr, millis(), lim, out)) {
                 g_tbd_locked_no_wake = true;
                 return true;
+            }
+            if (allow_retry) {
+                vTaskDelay(pdMS_TO_TICKS(45));
+                build_tbd_binary_req(addr, g_tbd_locked_hdr, 0x01, tx);
+                n = uart_transact(BatSerial, tx, sizeof(tx), rx, sizeof(rx), w, true);
+                if (parse_tbd_binary_resp(rx, n, addr, millis(), lim, out)) {
+                    g_bat_retry_ok.fetch_add(1u, std::memory_order_relaxed);
+                    g_tbd_locked_no_wake = true;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        const uint8_t hdrs[2] = {uint8_t(0x7C), uint8_t(0x7E)};
+        for (size_t hi = 0; hi < 2u; ++hi) {
+            uint8_t hdr = hdrs[hi];
+            uint8_t tx[6];
+            build_tbd_binary_req(addr, hdr, 0x01, tx);
+            size_t n = uart_transact(BatSerial, tx, sizeof(tx), rx, sizeof(rx), w, true);
+            if (parse_tbd_binary_resp(rx, n, addr, millis(), lim, out)) {
+                g_tbd_locked_hdr = hdr;
+                g_tbd_locked_no_wake = true;
+                return true;
+            }
+            if (hi == 0u) {
+                vTaskDelay(pdMS_TO_TICKS(45));
             }
         }
         if (g_tbd_locked_no_wake || g_active_proto != PROTO_AUTO) {
@@ -281,11 +319,18 @@ static bool poll_single_pack(
         BatSerial.flush();
         bat_set_tx(false);
         vTaskDelay(pdMS_TO_TICKS(25));
-        for (uint8_t hdr : {uint8_t(0x7C), uint8_t(0x7E)}) {
+        for (size_t hi = 0; hi < 2u; ++hi) {
+            uint8_t hdr = hdrs[hi];
             uint8_t tx[6];
             build_tbd_binary_req(addr, hdr, 0x01, tx);
             size_t n = uart_transact(BatSerial, tx, sizeof(tx), rx, sizeof(rx), 650, true);
-            if (parse_tbd_binary_resp(rx, n, addr, millis(), lim, out)) return true;
+            if (parse_tbd_binary_resp(rx, n, addr, millis(), lim, out)) {
+                g_tbd_locked_hdr = hdr;
+                return true;
+            }
+            if (hi == 0u) {
+                vTaskDelay(pdMS_TO_TICKS(45));
+            }
         }
         return false;
     }
@@ -752,10 +797,25 @@ static void bat_poll_task(void* arg) {
             }
         }
 
+        PackState cycle_packs[MAX_PACKS]{};
+        bool cycle_online[MAX_PACKS]{};
+        uint8_t cycle_miss[MAX_PACKS]{};
         bool was_online[MAX_PACKS]{};
+        bool got_init_snap = false;
         if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-            for (uint8_t i = 0; i < MAX_PACKS; ++i) was_online[i] = g_pack_online[i];
+            got_init_snap = true;
+            for (uint8_t i = 0; i < MAX_PACKS; ++i) {
+                cycle_packs[i] = g_packs[i];
+                cycle_online[i] = g_pack_online[i];
+                cycle_miss[i] = g_pack_miss[i];
+                was_online[i] = g_pack_online[i];
+            }
             xSemaphoreGive(g_snap_mutex);
+        }
+
+        if (!got_init_snap) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
         }
 
         if (!dyn_disc) {
@@ -765,18 +825,15 @@ static void bat_poll_task(void* arg) {
             for (uint8_t idx = 0; idx < fixed_n; ++idx) {
                 esp_task_wdt_reset();
                 PackState fresh{};
-                if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh)) {
+                if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, 0, true)) {
                     g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
-                    if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                        g_packs[idx] = fresh;
-                        g_pack_online[idx] = true;
-                        g_pack_miss[idx] = 0;
-                        xSemaphoreGive(g_snap_mutex);
-                    }
+                    cycle_packs[idx] = fresh;
+                    cycle_online[idx] = true;
+                    cycle_miss[idx] = 0;
                 } else {
                     g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
                 }
-                vTaskDelay(pdMS_TO_TICKS(25));
+                vTaskDelay(pdMS_TO_TICKS(45));
             }
             last_discovery_ms = millis();
         } else {
@@ -787,18 +844,15 @@ static void bat_poll_task(void* arg) {
             if (do_full_scan) {
                 for (uint8_t idx = 0; idx < MAX_PACKS; ++idx) {
                     esp_task_wdt_reset();
-                    uint32_t w = was_online[idx] ? 0u : 320u;
+                    uint32_t w = was_online[idx] ? 0u : 450u;
+                    bool allow_r = was_online[idx];
                     PackState fresh{};
-                    if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, w)) {
+                    if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, w, allow_r)) {
                         g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
-                        bool newly_online = false;
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            newly_online = !g_pack_online[idx];
-                            g_packs[idx] = fresh;
-                            g_pack_online[idx] = true;
-                            g_pack_miss[idx] = 0;
-                            xSemaphoreGive(g_snap_mutex);
-                        }
+                        bool newly_online = !cycle_online[idx];
+                        cycle_packs[idx] = fresh;
+                        cycle_online[idx] = true;
+                        cycle_miss[idx] = 0;
                         if (newly_online) {
                             Serial.printf("[PACK+] Pack#%u (addr=%u) ONLINE V=%.2fV SOC=%.1f%%\n",
                                           idx + 1, g_pack_addrs[idx], fresh.core.bus_v, fresh.core.soc);
@@ -806,24 +860,17 @@ static void bat_poll_task(void* arg) {
                         has_online = true;
                     } else if (was_online[idx]) {
                         g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
-                        bool went_offline = false;
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            g_pack_miss[idx]++;
-                            if (g_pack_miss[idx] >= PACK_OFFLINE_MISSES) {
-                                g_pack_online[idx] = false;
-                                g_pack_miss[idx] = 0;
-                                went_offline = true;
-                            }
-                            xSemaphoreGive(g_snap_mutex);
-                        }
-                        if (went_offline) {
+                        cycle_miss[idx]++;
+                        if (cycle_miss[idx] >= PACK_OFFLINE_MISSES) {
+                            cycle_online[idx] = false;
+                            cycle_miss[idx] = 0;
                             Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss) -> auto-rescale\n",
                                           idx + 1, g_pack_addrs[idx], static_cast<unsigned>(PACK_OFFLINE_MISSES));
                         } else {
                             has_online = true;
                         }
                     }
-                    vTaskDelay(pdMS_TO_TICKS(40));
+                    vTaskDelay(pdMS_TO_TICKS(45));
                 }
                 last_discovery_ms = millis();
             } else {
@@ -831,35 +878,25 @@ static void bat_poll_task(void* arg) {
                     if (!was_online[idx]) continue;
                     esp_task_wdt_reset();
                     PackState fresh{};
-                    if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, 0)) {
+                    if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, 0, true)) {
                         g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
                         has_online = true;
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            g_packs[idx] = fresh;
-                            g_pack_online[idx] = true;
-                            g_pack_miss[idx] = 0;
-                            xSemaphoreGive(g_snap_mutex);
-                        }
+                        cycle_packs[idx] = fresh;
+                        cycle_online[idx] = true;
+                        cycle_miss[idx] = 0;
                     } else {
                         g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
-                        bool went_offline = false;
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            g_pack_miss[idx]++;
-                            if (g_pack_miss[idx] >= PACK_OFFLINE_MISSES) {
-                                g_pack_online[idx] = false;
-                                g_pack_miss[idx] = 0;
-                                went_offline = true;
-                            }
-                            xSemaphoreGive(g_snap_mutex);
-                        }
-                        if (went_offline) {
+                        cycle_miss[idx]++;
+                        if (cycle_miss[idx] >= PACK_OFFLINE_MISSES) {
+                            cycle_online[idx] = false;
+                            cycle_miss[idx] = 0;
                             Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss) -> auto-rescale\n",
                                           idx + 1, g_pack_addrs[idx], static_cast<unsigned>(PACK_OFFLINE_MISSES));
                         } else {
                             has_online = true;
                         }
                     }
-                    vTaskDelay(pdMS_TO_TICKS(25));
+                    vTaskDelay(pdMS_TO_TICKS(45));
                 }
 
                 if (!has_online || (millis() - last_discovery_ms >= DISCOVERY_INTERVAL_MS)) {
@@ -876,14 +913,11 @@ static void bat_poll_task(void* arg) {
                         last_discovery_ms = millis();
                         esp_task_wdt_reset();
                         PackState fresh{};
-                        if (poll_single_pack(g_active_proto, g_pack_addrs[target], lim, fresh, 320)) {
+                        if (poll_single_pack(g_active_proto, g_pack_addrs[target], lim, fresh, 450u, false)) {
                             g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
-                            if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                                g_packs[target] = fresh;
-                                g_pack_online[target] = true;
-                                g_pack_miss[target] = 0;
-                                xSemaphoreGive(g_snap_mutex);
-                            }
+                            cycle_packs[target] = fresh;
+                            cycle_online[target] = true;
+                            cycle_miss[target] = 0;
                             Serial.printf("[PACK+] Pack#%u (addr=%u) HOT-PLUG ONLINE V=%.2fV SOC=%.1f%% -> auto-rescale\n",
                                           target + 1, g_pack_addrs[target], fresh.core.bus_v, fresh.core.soc);
                         }
@@ -892,20 +926,20 @@ static void bat_poll_task(void* arg) {
             }
         }
 
-        auto collect_active_packs = [dyn_disc](PackState* active_out, uint8_t* slots_out) -> size_t {
+        auto collect_cycle_active = [dyn_disc, &cycle_packs, &cycle_online](PackState* active_out, uint8_t* slots_out) -> size_t {
             size_t cnt = 0;
             if (!dyn_disc) {
                 uint8_t fixed_n = (FIXED_PACK_COUNT < 1) ? 1
                     : ((FIXED_PACK_COUNT > MAX_PACKS) ? MAX_PACKS : static_cast<uint8_t>(FIXED_PACK_COUNT));
                 for (uint8_t i = 0; i < fixed_n; ++i) {
-                    active_out[cnt] = g_packs[i];
+                    active_out[cnt] = cycle_packs[i];
                     slots_out[cnt] = i;
                     cnt++;
                 }
             } else {
                 for (uint8_t i = 0; i < MAX_PACKS; ++i) {
-                    if (g_pack_online[i]) {
-                        active_out[cnt] = g_packs[i];
+                    if (cycle_online[i]) {
+                        active_out[cnt] = cycle_packs[i];
                         slots_out[cnt] = i;
                         cnt++;
                     }
@@ -914,18 +948,149 @@ static void bat_poll_task(void* arg) {
             return cnt;
         };
 
-        size_t active_count = 0;
-        bool got_snap = false;
+        PackState active_packs[MAX_PACKS]{};
+        uint8_t active_slots[MAX_PACKS] = {};
+        size_t active_count = collect_cycle_active(active_packs, active_slots);
+
+        compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
+        uint32_t now_agg = millis();
+        BankExt cand_bank{};
+        aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
+        float cur_dv = 0.0f;
+        uint32_t cur_age = 0u;
+        InhibitReason reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
+
+        bool did_prot_retry = false;
+        bool prot_retry_recovered = false;
+        uint8_t prot_slots[MAX_PACKS] = {};
+        size_t prot_slot_count = 0u;
+        uint16_t prot_mask_log = 0u;
+        uint16_t prot_min_cell_log = 65535u;
+        uint16_t prot_max_cell_log = 0u;
+        for (size_t i = 0; i < active_count; ++i) {
+            if (pack_needs_prot_recheck(active_packs[i])) {
+                prot_slots[prot_slot_count++] = active_slots[i];
+                prot_mask_log |= active_packs[i].ext.prot_flags;
+                if (active_packs[i].ext.min_cell_mv > 0u && active_packs[i].ext.min_cell_mv < prot_min_cell_log) {
+                    prot_min_cell_log = active_packs[i].ext.min_cell_mv;
+                }
+                if (active_packs[i].ext.max_cell_mv > prot_max_cell_log) {
+                    prot_max_cell_log = active_packs[i].ext.max_cell_mv;
+                }
+            }
+        }
+        if (prot_slot_count > 0u) {
+            Serial.printf("[RETRY] Transient prot/limit on %u pack(s) (prot=0x%04X, minC=%umV, maxC=%umV) -> re-polling...\n",
+                          static_cast<unsigned>(prot_slot_count),
+                          static_cast<unsigned>(prot_mask_log),
+                          static_cast<unsigned>(prot_min_cell_log == 65535u ? 0u : prot_min_cell_log),
+                          static_cast<unsigned>(prot_max_cell_log));
+            esp_task_wdt_reset();
+            vTaskDelay(pdMS_TO_TICKS(150));
+            for (size_t i = 0; i < prot_slot_count; ++i) {
+                uint8_t slot = prot_slots[i];
+                esp_task_wdt_reset();
+                PackState fresh{};
+                if (poll_single_pack(g_active_proto, g_pack_addrs[slot], lim, fresh, 0, false)) {
+                    g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
+                    cycle_packs[slot] = fresh;
+                    cycle_online[slot] = true;
+                    cycle_miss[slot] = 0;
+                } else {
+                    g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
+                }
+                if (i + 1u < prot_slot_count) {
+                    vTaskDelay(pdMS_TO_TICKS(15));
+                }
+            }
+            active_count = collect_cycle_active(active_packs, active_slots);
+            compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
+            now_agg = millis();
+            cand_bank = BankExt{};
+            aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
+            reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
+            did_prot_retry = true;
+            prot_retry_recovered = cand_bank.core.valid && (cand_bank.prot_flags == 0u) &&
+                                   cand_bank.core.charge && cand_bank.core.discharge;
+            if (prot_retry_recovered) {
+                Serial.println("[RETRY] Transient prot/limit cleared (recovered)");
+            } else {
+                Serial.printf("[RETRY] Protection/limit confirmed (valid=%s prot=0x%04X chg=%u dis=%u)\n",
+                              cand_bank.core.valid ? "YES" : "NO",
+                              static_cast<unsigned>(cand_bank.prot_flags),
+                              cand_bank.core.charge ? 1u : 0u,
+                              cand_bank.core.discharge ? 1u : 0u);
+            }
+        }
+
+        bool did_dv_retry = false;
+        bool dv_retry_recovered = false;
+        if (!cand_bank.core.valid && reason == INHIBIT_DELTA_V && active_count >= 2u) {
+            Serial.printf("[RETRY] Transient deltaV=%.2fV > %.2fV -> re-polling %u packs...\n",
+                          cur_dv, pol.max_delta_v, static_cast<unsigned>(active_count));
+            for (size_t i = 0; i < active_count; ++i) {
+                uint8_t slot = active_slots[i];
+                esp_task_wdt_reset();
+                PackState fresh{};
+                if (poll_single_pack(g_active_proto, g_pack_addrs[slot], lim, fresh, 0, false)) {
+                    g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
+                    cycle_packs[slot] = fresh;
+                    cycle_online[slot] = true;
+                    cycle_miss[slot] = 0;
+                } else {
+                    g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
+                }
+                vTaskDelay(pdMS_TO_TICKS(15));
+            }
+            active_count = collect_cycle_active(active_packs, active_slots);
+            compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
+            now_agg = millis();
+            cand_bank = BankExt{};
+            aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
+            reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
+            did_dv_retry = true;
+            dv_retry_recovered = cand_bank.core.valid;
+        }
+
+        BankExt new_bank{};
         bool scale_changed = false;
         bool do_param_audit = false;
         bool param_probe_alt = true;
         uint8_t param_slot = 0u;
         uint8_t param_addr = g_pack_addrs[0];
-        PackState active_packs[MAX_PACKS]{};
-        uint8_t active_slots[MAX_PACKS] = {};
+        bool log_inhibit = false;
+        uint32_t inh_num = 0;
         if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-            got_snap = true;
-            active_count = collect_active_packs(active_packs, active_slots);
+            for (uint8_t i = 0; i < MAX_PACKS; ++i) {
+                g_packs[i] = cycle_packs[i];
+                g_pack_online[i] = cycle_online[i];
+                g_pack_miss[i] = cycle_miss[i];
+            }
+            g_bank = cand_bank;
+            if (did_prot_retry) {
+                if (prot_retry_recovered) g_prot_retry_ok++;
+                else g_prot_retry_fail++;
+            }
+            if (did_dv_retry) {
+                if (dv_retry_recovered) g_delta_v_retry_ok++;
+                else g_delta_v_retry_fail++;
+            }
+            if (active_count >= 2u && cur_dv > g_peak_delta_v) g_peak_delta_v = cur_dv;
+            if (active_count >= 1u && cur_age > g_peak_age_ms) g_peak_age_ms = cur_age;
+            if (!cand_bank.core.valid && active_count > 0u && (prev_bank_valid || g_inhibit_count == 0u)) {
+                g_inhibit_count++;
+                g_last_inhibit_reason = reason;
+                g_last_inhibit_ms = now_agg;
+                g_last_inhibit_dv = cur_dv;
+                g_last_inhibit_age_ms = cur_age;
+                inh_num = g_inhibit_count;
+                log_inhibit = true;
+            }
+            prev_bank_valid = cand_bank.core.valid;
+            new_bank = g_bank;
+            scale_changed = (active_count != prev_active_count);
+            prev_active_count = active_count;
+
             for (uint8_t i = 0u; i < MAX_PACKS; ++i) {
                 uint8_t bit = static_cast<uint8_t>(1u << i);
                 if ((g_param_audit_mask & bit) != 0u) {
@@ -942,160 +1107,16 @@ static void bat_poll_task(void* arg) {
                     break;
                 }
             }
+            g_initial_scan_done.store(true, std::memory_order_release);
             xSemaphoreGive(g_snap_mutex);
         }
-
-        BankExt new_bank{};
-        if (got_snap) {
-            compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
-            uint32_t now_agg = millis();
-            BankExt cand_bank{};
-            aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
-            float cur_dv = 0.0f;
-            uint32_t cur_age = 0u;
-            InhibitReason reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
-
-            bool did_prot_retry = false;
-            bool prot_retry_recovered = false;
-            uint8_t prot_slots[MAX_PACKS] = {};
-            size_t prot_slot_count = 0u;
-            uint16_t prot_mask_log = 0u;
-            uint16_t prot_min_cell_log = 65535u;
-            uint16_t prot_max_cell_log = 0u;
-            for (size_t i = 0; i < active_count; ++i) {
-                if (pack_needs_prot_recheck(active_packs[i])) {
-                    prot_slots[prot_slot_count++] = active_slots[i];
-                    prot_mask_log |= active_packs[i].ext.prot_flags;
-                    if (active_packs[i].ext.min_cell_mv > 0u && active_packs[i].ext.min_cell_mv < prot_min_cell_log) {
-                        prot_min_cell_log = active_packs[i].ext.min_cell_mv;
-                    }
-                    if (active_packs[i].ext.max_cell_mv > prot_max_cell_log) {
-                        prot_max_cell_log = active_packs[i].ext.max_cell_mv;
-                    }
-                }
-            }
-            if (prot_slot_count > 0u) {
-                Serial.printf("[RETRY] Transient prot/limit on %u pack(s) (prot=0x%04X, minC=%umV, maxC=%umV) -> re-polling...\n",
-                              static_cast<unsigned>(prot_slot_count),
-                              static_cast<unsigned>(prot_mask_log),
-                              static_cast<unsigned>(prot_min_cell_log == 65535u ? 0u : prot_min_cell_log),
-                              static_cast<unsigned>(prot_max_cell_log));
-                esp_task_wdt_reset();
-                vTaskDelay(pdMS_TO_TICKS(150));
-                for (size_t i = 0; i < prot_slot_count; ++i) {
-                    uint8_t slot = prot_slots[i];
-                    esp_task_wdt_reset();
-                    PackState fresh{};
-                    if (poll_single_pack(g_active_proto, g_pack_addrs[slot], lim, fresh, 0)) {
-                        g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            g_packs[slot] = fresh;
-                            g_pack_online[slot] = true;
-                            g_pack_miss[slot] = 0;
-                            xSemaphoreGive(g_snap_mutex);
-                        }
-                    } else {
-                        g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
-                    }
-                    if (i + 1u < prot_slot_count) {
-                        vTaskDelay(pdMS_TO_TICKS(15));
-                    }
-                }
-                if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                    active_count = collect_active_packs(active_packs, active_slots);
-                    xSemaphoreGive(g_snap_mutex);
-                }
-                compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
-                now_agg = millis();
-                cand_bank = BankExt{};
-                aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
-                reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
-                did_prot_retry = true;
-                prot_retry_recovered = cand_bank.core.valid && (cand_bank.prot_flags == 0u) &&
-                                       cand_bank.core.charge && cand_bank.core.discharge;
-                if (prot_retry_recovered) {
-                    Serial.println("[RETRY] Transient prot/limit cleared (recovered)");
-                } else {
-                    Serial.printf("[RETRY] Protection/limit confirmed (valid=%s prot=0x%04X chg=%u dis=%u)\n",
-                                  cand_bank.core.valid ? "YES" : "NO",
-                                  static_cast<unsigned>(cand_bank.prot_flags),
-                                  cand_bank.core.charge ? 1u : 0u,
-                                  cand_bank.core.discharge ? 1u : 0u);
-                }
-            }
-
-            bool did_dv_retry = false;
-            bool dv_retry_recovered = false;
-            if (!cand_bank.core.valid && reason == INHIBIT_DELTA_V && active_count >= 2u) {
-                Serial.printf("[RETRY] Transient deltaV=%.2fV > %.2fV -> re-polling %u packs...\n",
-                              cur_dv, pol.max_delta_v, static_cast<unsigned>(active_count));
-                for (size_t i = 0; i < active_count; ++i) {
-                    uint8_t slot = active_slots[i];
-                    esp_task_wdt_reset();
-                    PackState fresh{};
-                    if (poll_single_pack(g_active_proto, g_pack_addrs[slot], lim, fresh, 0)) {
-                        g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
-                        if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                            g_packs[slot] = fresh;
-                            g_pack_online[slot] = true;
-                            g_pack_miss[slot] = 0;
-                            xSemaphoreGive(g_snap_mutex);
-                        }
-                    } else {
-                        g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
-                    }
-                    vTaskDelay(pdMS_TO_TICKS(15));
-                }
-                if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                    active_count = collect_active_packs(active_packs, active_slots);
-                    xSemaphoreGive(g_snap_mutex);
-                }
-                compute_dynamic_caps(active_count, dyn_lim, pol.charge_cap, pol.discharge_cap);
-                now_agg = millis();
-                cand_bank = BankExt{};
-                aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
-                reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
-                did_dv_retry = true;
-                dv_retry_recovered = cand_bank.core.valid;
-            }
-
-            bool log_inhibit = false;
-            uint32_t inh_num = 0;
-            if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                g_bank = cand_bank;
-                if (did_prot_retry) {
-                    if (prot_retry_recovered) g_prot_retry_ok++;
-                    else g_prot_retry_fail++;
-                }
-                if (did_dv_retry) {
-                    if (dv_retry_recovered) g_delta_v_retry_ok++;
-                    else g_delta_v_retry_fail++;
-                }
-                if (active_count >= 2u && cur_dv > g_peak_delta_v) g_peak_delta_v = cur_dv;
-                if (active_count >= 1u && cur_age > g_peak_age_ms) g_peak_age_ms = cur_age;
-                if (!cand_bank.core.valid && active_count > 0u && (prev_bank_valid || g_inhibit_count == 0u)) {
-                    g_inhibit_count++;
-                    g_last_inhibit_reason = reason;
-                    g_last_inhibit_ms = now_agg;
-                    g_last_inhibit_dv = cur_dv;
-                    g_last_inhibit_age_ms = cur_age;
-                    inh_num = g_inhibit_count;
-                    log_inhibit = true;
-                }
-                prev_bank_valid = cand_bank.core.valid;
-                new_bank = g_bank;
-                scale_changed = (active_count != prev_active_count);
-                prev_active_count = active_count;
-                xSemaphoreGive(g_snap_mutex);
-            }
-            if (log_inhibit) {
-                Serial.printf("[INHIBIT #%lu] reason=%s dV=%.2fV maxAge=%lums packs=%u\n",
-                              static_cast<unsigned long>(inh_num),
-                              inhibit_reason_name(reason),
-                              cur_dv,
-                              static_cast<unsigned long>(cur_age),
-                              static_cast<unsigned>(active_count));
-            }
+        if (log_inhibit) {
+            Serial.printf("[INHIBIT #%lu] reason=%s dV=%.2fV maxAge=%lums packs=%u\n",
+                          static_cast<unsigned long>(inh_num),
+                          inhibit_reason_name(reason),
+                          cur_dv,
+                          static_cast<unsigned long>(cur_age),
+                          static_cast<unsigned>(active_count));
         }
         if (scale_changed) {
             Serial.printf("[SCALE] active=%u cap_target=%.0fAh CCL_lim=%.1fA DCL_lim=%.1fA bank=%s (CCL=%.1fA DCL=%.1fA)\n",
@@ -1277,6 +1298,7 @@ static size_t g_ha_cmd_count = 0u;
 static void reset_diag_counters() {
     g_bat_poll_ok.store(0u, std::memory_order_relaxed);
     g_bat_poll_fail.store(0u, std::memory_order_relaxed);
+    g_bat_retry_ok.store(0u, std::memory_order_relaxed);
     g_inv_req_count.store(0u, std::memory_order_relaxed);
     g_inv_resp_count.store(0u, std::memory_order_relaxed);
     g_inv_raw_bytes.store(0u, std::memory_order_relaxed);
@@ -1406,7 +1428,7 @@ static void ha_mqtt_callback(char* topic, uint8_t* payload, unsigned int length)
 
 static void ha_mqtt_task(void* arg) {
     (void)arg;
-    esp_task_wdt_add(nullptr);
+    // Do NOT subscribe ha_mqtt_task to panic TWDT: TCP/Wi-Fi stalls must never reset the critical RS485 bridge.
 
     static char topic_buf[160];
     static char payload_buf[1600];
@@ -1422,12 +1444,12 @@ static void ha_mqtt_task(void* arg) {
     if (!has_real_secrets) {
         Serial.println("[HA WARN] secrets.h belum dibuat atau WIFI_SSID masih placeholder ('GANTI_...'). HA MQTT idle.");
         for (;;) {
-            esp_task_wdt_reset();
             vTaskDelay(pdMS_TO_TICKS(5000));
         }
     }
 
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.persistent(false);
     WiFi.begin(WIFI_SSID, WIFI_PASS);
@@ -1435,6 +1457,11 @@ static void ha_mqtt_task(void* arg) {
     g_ha_mqtt.setServer(MQTT_HOST, MQTT_PORT);
     g_ha_mqtt.setBufferSize(1600);
     g_ha_mqtt.setSocketTimeout(2);
+#if defined(ESP_IDF_VERSION) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    g_ha_wifi_client.setTimeout(2000);
+#else
+    g_ha_wifi_client.setTimeout(2);
+#endif
     g_ha_mqtt.setCallback(ha_mqtt_callback);
 
     bool ota_initialized = false;
@@ -1454,8 +1481,6 @@ static void ha_mqtt_task(void* arg) {
     bool force_eeprom_pub = true;
 
     for (;;) {
-        esp_task_wdt_reset();
-
         // Check Maintenance Unlock 5-minute auto-relock even if Wi-Fi/MQTT is down
         bool auto_relocked = false;
         if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
@@ -1488,9 +1513,9 @@ static void ha_mqtt_task(void* arg) {
             if (OTA_PASS[0] != '\0') {
                 ArduinoOTA.setPassword(OTA_PASS);
             }
-            ArduinoOTA.onStart([]() { esp_task_wdt_reset(); });
-            ArduinoOTA.onProgress([](unsigned int, unsigned int) { esp_task_wdt_reset(); });
-            ArduinoOTA.onError([](ota_error_t) { esp_task_wdt_reset(); });
+            ArduinoOTA.onStart([]() {});
+            ArduinoOTA.onProgress([](unsigned int, unsigned int) {});
+            ArduinoOTA.onError([](ota_error_t) {});
             ArduinoOTA.begin();
             ota_initialized = true;
         }
@@ -1499,11 +1524,10 @@ static void ha_mqtt_task(void* arg) {
         if (!g_ha_mqtt.connected()) {
             if ((last_mqtt_attempt_ms == 0u) || ((millis() - last_mqtt_attempt_ms) >= mqtt_backoff_ms)) {
                 last_mqtt_attempt_ms = millis();
-                esp_task_wdt_reset();
+                g_ha_wifi_client.stop();
                 bool ok = (MQTT_USER[0] != '\0')
                     ? g_ha_mqtt.connect(client_id, MQTT_USER, MQTT_PASS, lwt_topic, 0, true, "offline")
                     : g_ha_mqtt.connect(client_id, lwt_topic, 0, true, "offline");
-                esp_task_wdt_reset();
                 if (ok) {
                     mqtt_backoff_ms = 5000UL;
                     if (has_connected_once) g_mqtt_reconnects++;
@@ -1732,17 +1756,19 @@ static void ha_mqtt_task(void* arg) {
                     }
                 }
 
+                const bool telem_ready = g_initial_scan_done.load(std::memory_order_acquire) || (now_ms >= 8000UL);
+
                 if (due_telem && g_ha_mqtt.connected()) {
                     last_telem_pub_ms = now_ms;
-                    force_state_pub = false;
+                    force_state_pub = !telem_ready;
 
-                    if (build_bank_state_json(bank_snap, last_inh, dyn_disc, bridge_act,
+                    if (telem_ready &&
+                        build_bank_state_json(bank_snap, last_inh, dyn_disc, bridge_act,
                                               maint_unl, maint_rem_s, pol_snap,
                                               payload_buf, sizeof(payload_buf)) > 0u) {
                         std::snprintf(topic_buf, sizeof(topic_buf), "%s/bank", MQTT_TOPIC_PREFIX);
                         g_ha_mqtt.publish(topic_buf, payload_buf, false);
                     }
-                    esp_task_wdt_reset();
 
                     HaSystemHealth sys{};
                     sys.wifi_rssi_dbm = static_cast<int32_t>(WiFi.RSSI());
@@ -1758,37 +1784,40 @@ static void ha_mqtt_task(void* arg) {
                         std::snprintf(topic_buf, sizeof(topic_buf), "%s/diag", MQTT_TOPIC_PREFIX);
                         g_ha_mqtt.publish(topic_buf, payload_buf, false);
                     }
-                    esp_task_wdt_reset();
 
-                    for (uint8_t slot = 0u; slot < MAX_PACKS; ++slot) {
-                        if (!g_ha_mqtt.connected()) break;
-                        uint32_t age_ms = (online_snap[slot] && packs_snap[slot].core.complete)
-                            ? age_since_ms(snap_now_ms, packs_snap[slot].core.sampled_ms)
-                            : 0u;
-                        if (build_pack_state_json(static_cast<uint8_t>(slot + 1u), online_snap[slot],
-                                                  packs_snap[slot], age_ms, miss_snap[slot],
-                                                  payload_buf, sizeof(payload_buf)) > 0u) {
-                            std::snprintf(topic_buf, sizeof(topic_buf), "%s/pack%u/state",
-                                          MQTT_TOPIC_PREFIX, static_cast<unsigned>(slot + 1u));
-                            g_ha_mqtt.publish(topic_buf, payload_buf, false);
+                    if (telem_ready) {
+                        for (uint8_t slot = 0u; slot < MAX_PACKS; ++slot) {
+                            if (!g_ha_mqtt.connected()) break;
+                            uint32_t age_ms = (online_snap[slot] && packs_snap[slot].core.complete)
+                                ? age_since_ms(snap_now_ms, packs_snap[slot].core.sampled_ms)
+                                : 0u;
+                            if (build_pack_state_json(static_cast<uint8_t>(slot + 1u), online_snap[slot],
+                                                      packs_snap[slot], age_ms, miss_snap[slot],
+                                                      payload_buf, sizeof(payload_buf)) > 0u) {
+                                std::snprintf(topic_buf, sizeof(topic_buf), "%s/pack%u/state",
+                                              MQTT_TOPIC_PREFIX, static_cast<unsigned>(slot + 1u));
+                                g_ha_mqtt.publish(topic_buf, payload_buf, false);
+                            }
                         }
                     }
-                    esp_task_wdt_reset();
                 }
 
                 if (due_cells && g_ha_mqtt.connected()) {
-                    last_cells_pub_ms = now_ms;
-                    force_cells_pub = false;
-                    for (uint8_t slot = 0u; slot < MAX_PACKS; ++slot) {
-                        if (!g_ha_mqtt.connected()) break;
-                        if (!online_snap[slot] || packs_snap[slot].ext.cell_count == 0u) continue;
-                        if (build_pack_cells_json(packs_snap[slot], payload_buf, sizeof(payload_buf)) > 0u) {
-                            std::snprintf(topic_buf, sizeof(topic_buf), "%s/pack%u/cells",
-                                          MQTT_TOPIC_PREFIX, static_cast<unsigned>(slot + 1u));
-                            g_ha_mqtt.publish(topic_buf, payload_buf, false);
+                    if (!telem_ready) {
+                        force_cells_pub = true;
+                    } else {
+                        last_cells_pub_ms = now_ms;
+                        force_cells_pub = false;
+                        for (uint8_t slot = 0u; slot < MAX_PACKS; ++slot) {
+                            if (!g_ha_mqtt.connected()) break;
+                            if (!online_snap[slot] || packs_snap[slot].ext.cell_count == 0u) continue;
+                            if (build_pack_cells_json(packs_snap[slot], payload_buf, sizeof(payload_buf)) > 0u) {
+                                std::snprintf(topic_buf, sizeof(topic_buf), "%s/pack%u/cells",
+                                              MQTT_TOPIC_PREFIX, static_cast<unsigned>(slot + 1u));
+                                g_ha_mqtt.publish(topic_buf, payload_buf, false);
+                            }
                         }
                     }
-                    esp_task_wdt_reset();
                 }
 
                 if (eep_dirty_snap) {
@@ -1813,7 +1842,6 @@ static void ha_mqtt_task(void* arg) {
                             }
                         }
                     }
-                    esp_task_wdt_reset();
                 }
             }
         }
@@ -1951,7 +1979,7 @@ static void handle_serial_cli() {
                 const char* inv_mode = (dsnap.inv_63 > 0u && dsnap.inv_62 > 0u)
                     ? "PYL_FULL (63H+61H+62H)"
                     : ((dsnap.inv_61 > 0u && dsnap.inv_63 == 0u) ? "SCAN_61H_ONLY (USE/LIA)" : "IDLE/OTHER");
-                Serial.printf("[DIAG BANK] valid=%s packs=%u/%u inhibit=%lu (last=%s @-%lums dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums bat_ok=%lu bat_err=%lu\n",
+                Serial.printf("[DIAG BANK] valid=%s packs=%u/%u inhibit=%lu (last=%s @-%lums dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums bat_ok=%lu bat_err=%lu retryOk=%lu\n",
                               snap.core.valid ? "YES" : "INHIBIT",
                               snap.pack_count, static_cast<unsigned>(MAX_PACKS),
                               static_cast<unsigned long>(dsnap.inhibit_count),
@@ -1966,7 +1994,8 @@ static void handle_serial_cli() {
                               dsnap.peak_dv,
                               static_cast<unsigned long>(dsnap.peak_age_ms),
                               static_cast<unsigned long>(g_bat_poll_ok.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)));
+                              static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)),
+                              static_cast<unsigned long>(g_bat_retry_ok.load(std::memory_order_relaxed)));
                 Serial.printf("[DIAG INV] mode=%s rx=%lu tx=%lu | 60H=%lu 61H=%lu 62H=%lu 63H=%lu other=%lu mtxMiss=%lu\n",
                               inv_mode,
                               static_cast<unsigned long>(g_inv_req_count.load(std::memory_order_relaxed)),
@@ -2028,6 +2057,7 @@ static void handle_serial_cli() {
                 Serial.printf("Raw Battery RS485 frame logging: %s\n", g_bat_raw_log ? "ON" : "OFF");
             } else if (std::strcmp(cmd_buf, "scan") == 0) {
                 g_tbd_locked_no_wake = false;
+                g_tbd_locked_hdr = 0u;
                 g_active_proto = PROTO_AUTO;
                 Serial.println("Memicu ulang auto-detect protokol Shoto...");
             } else if (std::strcmp(cmd_buf, "params") == 0) {

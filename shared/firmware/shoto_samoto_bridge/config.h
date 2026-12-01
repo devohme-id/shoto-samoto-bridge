@@ -35,8 +35,8 @@
   #define FIXED_PACK_COUNT       1
 #endif
 #define MAX_SUPPORTED_PACKS      4     // Slot alamat RS485 paralel maksimum (addr 1..4)
-#define PACK_OFFLINE_MISSES      2     // Unplug / offline terdeteksi setelah 2x gagal berturut-turut (4 frame 0x7C/0x7E) sebelum freshness timeout
-#define DISCOVERY_INTERVAL_MS    5000UL // Interval probe 1 slot offline (round-robin) untuk hot-plug
+#define PACK_OFFLINE_MISSES      4     // Unplug / offline terdeteksi setelah 4x siklus gagal berturut-turut (8 percobaan RS485 dengan retry) sebelum freshness timeout
+#define DISCOVERY_INTERVAL_MS    3000UL // Interval probe 1 slot offline (round-robin) untuk hot-plug
 
 #define PACK1_ADDR       1    // SD-BA430 TBD_BINARY = 1 (untuk PROTO_AUTO memindai 1, 2, 38, 39, 61, 214 otomatis)
 #define PACK2_ADDR       2    // Pack #2 default = 2 (atau 39 untuk Modbus V1.2)
@@ -67,7 +67,7 @@
 #define POLICY_CCL_BANK_MAX_A  90.0f   // Plafon arus charge bank (aman 24/7 untuk IHF6200 & 3-4 pack)
 #define POLICY_DCL_BANK_MAX_A  120.0f  // Plafon arus discharge bank (sesuai rating IHF6200 6.2kW / 120A; hindari 150A/200A di 63H)
 #define POLICY_MAX_DELTA_V     1.0f    // Selisih tegangan maks antar baterai paralel (V)
-#define POLICY_FRESHNESS_MS    9000UL  // > waktu miss + poll multi-pack (hot-unplug bebas glitch SOC=0%/fault), fail-closed bila macet > 9 detik
+#define POLICY_FRESHNESS_MS    14000UL // > waktu miss (4 siklus) + poll multi-pack (hot-unplug bebas glitch SOC=0%/fault), fail-closed bila macet > 14 detik
 #define POLL_INTERVAL_MS       1500UL  // Interval baca Shoto online setiap 1.5 detik
 #define AUTO_LOG_CELLS         true    // Tampilkan rincian tegangan 15 sel + dV tiap 5 detik di Serial Monitor
 

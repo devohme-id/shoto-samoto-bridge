@@ -277,6 +277,28 @@ int main() {
         assert(bjson.find("\"bridge_mode\":\"ACTIVE\"") != std::string::npos);
         assert(bjson.find("\"inh\":\"NONE\"") != std::string::npos);
 
+        // Zero-pack / has_telemetry=false must emit JSON null (not 0.0) for analog metrics
+        BankExt empty_bank{};
+        empty_bank.has_telemetry = false;
+        empty_bank.pack_count = 0u;
+        empty_bank.core.valid = false;
+        empty_bank.core.ccl = 0.0f;
+        empty_bank.core.dcl = 0.0f;
+        empty_bank.core.cvl = 53.6f;
+        empty_bank.core.dvl = 46.0f;
+        n = build_bank_state_json(empty_bank, INHIBIT_NO_PACKS, true, true, false, 0u, pol, buf, sizeof(buf));
+        assert(n > 0 && n <= HA_MQTT_MAX_PAYLOAD);
+        assert(validate_json_object(buf, n));
+        std::string zjson(buf, n);
+        assert(zjson.find("\"has_telem\":false") != std::string::npos);
+        assert(zjson.find("\"packs\":0") != std::string::npos);
+        assert(zjson.find("\"v\":null") != std::string::npos);
+        assert(zjson.find("\"soc\":null") != std::string::npos);
+        assert(zjson.find("\"i\":null") != std::string::npos);
+        assert(zjson.find("\"p\":null") != std::string::npos);
+        assert(zjson.find("\"ccl\":0.0") != std::string::npos);
+        assert(zjson.find("\"dcl\":0.0") != std::string::npos);
+
         // NaN resilience in bank JSON
         bank.bus_v = std::numeric_limits<float>::quiet_NaN();
         n = build_bank_state_json(bank, INHIBIT_DELTA_V, false, false, false, 0u, pol, buf, sizeof(buf));
@@ -344,6 +366,7 @@ int main() {
         ps.core.allow_charge = true;
         ps.core.allow_discharge = true;
         ps.core.critical = false;
+        ps.core.complete = true;
         ps.ext.soh = 99.5f;
         ps.ext.rem_cap_ah = 84.5f;
         ps.ext.cycles = 42u;
@@ -369,6 +392,17 @@ int main() {
         std::string pjson(buf, n);
         assert(pjson.find("\"t1\":-5.5") != std::string::npos);
         assert(pjson.find("\"t5\":28.5") != std::string::npos);
+
+        // Offline pack must emit JSON null for analog sensors
+        PackState off_ps{};
+        n = build_pack_state_json(2, false, off_ps, 0u, 0u, buf, sizeof(buf));
+        assert(n > 0 && n <= HA_MQTT_MAX_PAYLOAD);
+        assert(validate_json_object(buf, n));
+        std::string opjson(buf, n);
+        assert(opjson.find("\"online\":false") != std::string::npos);
+        assert(opjson.find("\"v\":null") != std::string::npos);
+        assert(opjson.find("\"soc\":null") != std::string::npos);
+        assert(opjson.find("\"t1\":null") != std::string::npos);
 
         n = build_pack_cells_json(ps, buf, sizeof(buf));
         assert(n > 0 && n <= HA_MQTT_MAX_PAYLOAD);
@@ -521,6 +555,10 @@ int main() {
             assert(pstr.find("\"name\":\"PLTS Samoto ILS6300\"") != std::string::npos);
             assert(pstr.find("\"sw_version\":\"3.1.0-ha\"") != std::string::npos);
 
+            if (uid == "shoto_ils6300_bank_voltage" || uid == "shoto_ils6300_bank_soc" ||
+                uid == "shoto_ils6300_pack1_voltage" || uid == "shoto_ils6300_pack1_temp_5") {
+                assert(pstr.find("is number else none") != std::string::npos);
+            }
             if (uid == "shoto_ils6300_pack1_cell_01") saw_p1_cell01 = true;
             if (uid == "shoto_ils6300_pack4_cell_15") saw_p4_cell15 = true;
             if (uid == "shoto_ils6300_pack1_temp_5") saw_p1_temp5 = true;
