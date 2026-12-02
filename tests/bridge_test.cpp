@@ -1015,6 +1015,89 @@ int main() {
         assert(!p_ovuv.core.allow_charge && !p_ovuv.core.allow_discharge);
     }
 
-    std::cout << "ALL 12 C++17 bridge protocol & safety suites PASS\n";
+    // 13. Per-pack freshness eviction prevents dying pack(s) from triggering INHIBIT_STALE across healthy packs (v3.2.1)
+    {
+        assert(!should_evict_missed_pack(1u, 3u, 4000u, 16000u, 2500u));
+        assert(!should_evict_missed_pack(2u, 3u, 9300u, 16000u, 2500u));
+        assert(should_evict_missed_pack(3u, 3u, 9000u, 16000u, 2500u));
+        assert(should_evict_missed_pack(2u, 3u, 13500u, 16000u, 2500u));
+        assert(should_evict_missed_pack(2u, 3u, 14800u, 16000u, 2500u));
+        // Unsigned underflow safety when freshness_ms <= guard_margin_ms
+        assert(!should_evict_missed_pack(1u, 3u, 100u, 2000u, 2500u));
+        assert(should_evict_missed_pack(3u, 3u, 100u, 2000u, 2500u));
+
+        // Simulate 3-pack bank where Pack 1 & Pack 2 miss (age 14800 ms) while Pack 3 is fresh (age 1500 ms)
+        const uint8_t tlv_base[140] = {
+            0x7e,0x01,0x01,0x86,
+            0x01,0x0f,0x0d,0x08,0x0d,0x06,0x0d,0x05,0x0d,0x06,0x0d,0x07,0x0d,0x05,0x0d,0x07,
+            0x0d,0x07,0x0d,0x06,0x0d,0x06,0x0d,0x07,0x0d,0x08,0x0d,0x08,0x0d,0x07,0x0d,0x06,
+            0x02,0x01,0x75,0x30,0x03,0x01,0x20,0xe6,0x04,0x01,0x27,0x10,0x05,0x08,0x00,0x54,
+            0x00,0x54,0x00,0x54,0x00,0x54,0x20,0x57,0x20,0x55,0x20,0x54,0x20,0x54,0x06,0x05,
+            0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x07,0x01,0x00,0x05,0x08,0x01,
+            0x13,0x8b,0x09,0x01,0x27,0x10,0x0a,0x01,0x00,0x00,0x0b,0x01,0x00,0x00,0x01,0xe9,
+            0x0c,0x01,0x00,0x00,0x01,0xd4,0x0d,0x01,0x00,0x02,0xf6,0x70,0x0e,0x01,0x00,0x02,
+            0xb2,0x00,0x0f,0x01,0x00,0x00,0x61,0xcd,0x10,0x01,0x00,0x00,0x5c,0xca,0x11,0x01,
+            0x13,0x8d,0x12,0x01,0x00,0x00,0xec,0x0d
+        };
+        PolicyLimits lim{};
+        lim.cvl_v = 53.6f; lim.dvl_v = 46.0f; lim.ccl_a = 90.0f; lim.dcl_a = 120.0f;
+        PackState sim_packs[3]{};
+        for (uint8_t idx = 0; idx < 3u; ++idx) {
+            uint8_t buf[140];
+            std::memcpy(buf, tlv_base, sizeof(buf));
+            buf[1] = static_cast<uint8_t>(idx + 1u);
+            buf[sizeof(buf) - 2] = tbd_checksum(buf, sizeof(buf) - 2);
+            uint32_t ts = (idx < 2u) ? 20000u : 33300u;
+            assert(parse_tbd_binary_resp(buf, sizeof(buf), idx + 1u, ts, lim, sim_packs[idx]));
+        }
+        bool sim_online[3] = {true, true, true};
+        uint8_t sim_miss[3] = {2u, 2u, 0u};
+        const uint32_t now_ms = 34800u;
+
+        Policy pol{};
+        pol.approved = true;
+        pol.freshness_ms = 16000u;
+        pol.max_delta_v = 1.0f;
+        DynamicLimits dl{};
+        dl.ccl_1pack_a = 45.0f;
+        dl.dcl_1pack_a = 80.0f;
+        dl.ccl_per_pack_a = 30.0f;
+        dl.dcl_per_pack_a = 50.0f;
+        dl.ccl_max_a = 90.0f;
+        dl.dcl_max_a = 120.0f;
+
+        for (uint8_t idx = 0; idx < 3u; ++idx) {
+            if (sim_online[idx] && sim_miss[idx] > 0u) {
+                uint32_t age = now_ms - sim_packs[idx].core.sampled_ms;
+                if (should_evict_missed_pack(sim_miss[idx], 3u, age, pol.freshness_ms, 1500u)) {
+                    sim_online[idx] = false;
+                    sim_miss[idx] = 0u;
+                }
+            }
+        }
+        assert(!sim_online[0] && !sim_online[1] && sim_online[2]);
+
+        PackState active_packs[3]{};
+        size_t active_n = 0u;
+        for (uint8_t idx = 0; idx < 3u; ++idx) {
+            if (sim_online[idx]) active_packs[active_n++] = sim_packs[idx];
+        }
+        assert(active_n == 1u);
+        compute_dynamic_caps(active_n, dl, pol.charge_cap, pol.discharge_cap);
+        BankExt bank_ok{};
+        assert(aggregate_bank(active_packs, active_n, now_ms, pol, bank_ok));
+        assert(bank_ok.core.valid && bank_ok.pack_count == 1u);
+        assert(std::fabs(bank_ok.core.ccl - 45.0f) < 0.01f && std::fabs(bank_ok.core.dcl - 80.0f) < 0.01f);
+        assert(classify_bank_inhibit(active_packs, active_n, now_ms, pol) == INHIBIT_NONE);
+
+        // If the remaining pack also fails and all packs are evicted, bank fails closed (0A / INHIBIT)
+        compute_dynamic_caps(0u, dl, pol.charge_cap, pol.discharge_cap);
+        BankExt bank_empty{};
+        assert(!aggregate_bank(active_packs, 0u, now_ms, pol, bank_empty));
+        assert(!bank_empty.core.valid && !bank_empty.has_telemetry);
+        assert(std::fabs(bank_empty.core.ccl - 0.0f) < 0.01f && std::fabs(bank_empty.core.dcl - 0.0f) < 0.01f);
+    }
+
+    std::cout << "ALL 13 C++17 bridge protocol & safety suites PASS\n";
     return 0;
 }

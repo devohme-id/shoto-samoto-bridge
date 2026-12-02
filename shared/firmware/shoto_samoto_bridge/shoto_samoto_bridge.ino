@@ -43,10 +43,14 @@
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.2.0";
+static constexpr const char* SW_VERSION = "3.2.2";
 static constexpr uint8_t MAX_PACKS = MAX_SUPPORTED_PACKS;
 static_assert(
-    POLICY_FRESHNESS_MS >= (PACK_OFFLINE_MISSES > 1 ? (PACK_OFFLINE_MISSES - 1) : 1) * (POLL_INTERVAL_MS + 2500UL),
+    SITE_POLL_PACK_COUNT >= 1 && SITE_POLL_PACK_COUNT <= MAX_SUPPORTED_PACKS,
+    "SITE_POLL_PACK_COUNT harus di antara 1..MAX_SUPPORTED_PACKS");
+static constexpr uint8_t POLL_PACKS = static_cast<uint8_t>(SITE_POLL_PACK_COUNT);
+static_assert(
+    POLICY_FRESHNESS_MS >= (PACK_OFFLINE_MISSES > 1 ? (PACK_OFFLINE_MISSES - 1) : 1) * (POLL_INTERVAL_MS + POLL_PACKS * 1000UL),
     "POLICY_FRESHNESS_MS terlalu mepet untuk hot-unplug bebas glitch");
 static inline uint32_t age_since_ms(uint32_t now_ms, uint32_t ts_ms) {
     if (ts_ms == 0u) return 0u;
@@ -131,7 +135,7 @@ static void queue_param_audit_slot(uint8_t slot_1based_or_0_all, bool probe_alt_
     if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
         if (slot_1based_or_0_all == 0u) {
             uint8_t mask = 0u;
-            for (uint8_t i = 0u; i < MAX_PACKS; ++i) {
+            for (uint8_t i = 0u; i < POLL_PACKS; ++i) {
                 if (g_pack_online[i]) mask |= static_cast<uint8_t>(1u << i);
             }
             if (mask == 0u && (probe_alt_protos || g_active_proto == PROTO_AUTO)) {
@@ -269,7 +273,7 @@ static bool poll_single_pack(
     }
     if (proto == PROTO_TBD_BINARY) {
         // SD-BA430 / BMS PLUS V1.634 responds immediately WITHOUT 0xAA prefix (0xAA breaks its parser!).
-        uint32_t w = (wait_override_ms > 0u) ? wait_override_ms : 500u;
+        uint32_t w = (wait_override_ms > 0u) ? wait_override_ms : 380u;
         if (g_tbd_locked_hdr != 0u) {
             uint8_t tx[6];
             build_tbd_binary_req(addr, g_tbd_locked_hdr, 0x01, tx);
@@ -842,9 +846,9 @@ static void bat_poll_task(void* arg) {
             bool has_online = false;
 
             if (do_full_scan) {
-                for (uint8_t idx = 0; idx < MAX_PACKS; ++idx) {
+                for (uint8_t idx = 0; idx < POLL_PACKS; ++idx) {
                     esp_task_wdt_reset();
-                    uint32_t w = was_online[idx] ? 0u : 450u;
+                    uint32_t w = was_online[idx] ? 0u : 380u;
                     bool allow_r = was_online[idx];
                     PackState fresh{};
                     if (poll_single_pack(g_active_proto, g_pack_addrs[idx], lim, fresh, w, allow_r)) {
@@ -861,11 +865,15 @@ static void bat_poll_task(void* arg) {
                     } else if (was_online[idx]) {
                         g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
                         cycle_miss[idx]++;
-                        if (cycle_miss[idx] >= PACK_OFFLINE_MISSES) {
+                        uint32_t sample_age = age_since_ms(millis(), cycle_packs[idx].core.sampled_ms);
+                        if (should_evict_missed_pack(cycle_miss[idx], PACK_OFFLINE_MISSES, sample_age, pol.freshness_ms, 2500u)) {
+                            uint8_t misses = cycle_miss[idx];
                             cycle_online[idx] = false;
                             cycle_miss[idx] = 0;
-                            Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss) -> auto-rescale\n",
-                                          idx + 1, g_pack_addrs[idx], static_cast<unsigned>(PACK_OFFLINE_MISSES));
+                            Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss, age=%lums) -> auto-rescale\n",
+                                          idx + 1, g_pack_addrs[idx],
+                                          static_cast<unsigned>(misses),
+                                          static_cast<unsigned long>(sample_age));
                         } else {
                             has_online = true;
                         }
@@ -874,7 +882,7 @@ static void bat_poll_task(void* arg) {
                 }
                 last_discovery_ms = millis();
             } else {
-                for (uint8_t idx = 0; idx < MAX_PACKS; ++idx) {
+                for (uint8_t idx = 0; idx < POLL_PACKS; ++idx) {
                     if (!was_online[idx]) continue;
                     esp_task_wdt_reset();
                     PackState fresh{};
@@ -887,11 +895,15 @@ static void bat_poll_task(void* arg) {
                     } else {
                         g_bat_poll_fail.fetch_add(1u, std::memory_order_relaxed);
                         cycle_miss[idx]++;
-                        if (cycle_miss[idx] >= PACK_OFFLINE_MISSES) {
+                        uint32_t sample_age = age_since_ms(millis(), cycle_packs[idx].core.sampled_ms);
+                        if (should_evict_missed_pack(cycle_miss[idx], PACK_OFFLINE_MISSES, sample_age, pol.freshness_ms, 2500u)) {
+                            uint8_t misses = cycle_miss[idx];
                             cycle_online[idx] = false;
                             cycle_miss[idx] = 0;
-                            Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss) -> auto-rescale\n",
-                                          idx + 1, g_pack_addrs[idx], static_cast<unsigned>(PACK_OFFLINE_MISSES));
+                            Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (%ux miss, age=%lums) -> auto-rescale\n",
+                                          idx + 1, g_pack_addrs[idx],
+                                          static_cast<unsigned>(misses),
+                                          static_cast<unsigned long>(sample_age));
                         } else {
                             has_online = true;
                         }
@@ -900,20 +912,20 @@ static void bat_poll_task(void* arg) {
                 }
 
                 if (!has_online || (millis() - last_discovery_ms >= DISCOVERY_INTERVAL_MS)) {
-                    uint8_t target = MAX_PACKS;
-                    for (uint8_t step = 0; step < MAX_PACKS; ++step) {
-                        uint8_t cand = static_cast<uint8_t>((probe_cursor + step) % MAX_PACKS);
+                    uint8_t target = POLL_PACKS;
+                    for (uint8_t step = 0; step < POLL_PACKS; ++step) {
+                        uint8_t cand = static_cast<uint8_t>((probe_cursor + step) % POLL_PACKS);
                         if (!was_online[cand]) {
                             target = cand;
                             break;
                         }
                     }
-                    if (target < MAX_PACKS) {
-                        probe_cursor = static_cast<uint8_t>((target + 1u) % MAX_PACKS);
+                    if (target < POLL_PACKS) {
+                        probe_cursor = static_cast<uint8_t>((target + 1u) % POLL_PACKS);
                         last_discovery_ms = millis();
                         esp_task_wdt_reset();
                         PackState fresh{};
-                        if (poll_single_pack(g_active_proto, g_pack_addrs[target], lim, fresh, 450u, false)) {
+                        if (poll_single_pack(g_active_proto, g_pack_addrs[target], lim, fresh, 380u, false)) {
                             g_bat_poll_ok.fetch_add(1u, std::memory_order_relaxed);
                             cycle_packs[target] = fresh;
                             cycle_online[target] = true;
@@ -926,18 +938,36 @@ static void bat_poll_task(void* arg) {
             }
         }
 
+        if (dyn_disc) {
+            uint32_t now_evict = millis();
+            for (uint8_t idx = 0; idx < POLL_PACKS; ++idx) {
+                if (cycle_online[idx] && cycle_miss[idx] > 0u) {
+                    uint32_t sample_age = age_since_ms(now_evict, cycle_packs[idx].core.sampled_ms);
+                    if (should_evict_missed_pack(cycle_miss[idx], PACK_OFFLINE_MISSES, sample_age, pol.freshness_ms, 1500u)) {
+                        uint8_t misses = cycle_miss[idx];
+                        cycle_online[idx] = false;
+                        cycle_miss[idx] = 0;
+                        Serial.printf("[PACK-] Pack#%u (addr=%u) OFFLINE (stale-evict %ux miss, age=%lums) -> auto-rescale\n",
+                                      idx + 1, g_pack_addrs[idx],
+                                      static_cast<unsigned>(misses),
+                                      static_cast<unsigned long>(sample_age));
+                    }
+                }
+            }
+        }
+
         auto collect_cycle_active = [dyn_disc, &cycle_packs, &cycle_online](PackState* active_out, uint8_t* slots_out) -> size_t {
             size_t cnt = 0;
             if (!dyn_disc) {
                 uint8_t fixed_n = (FIXED_PACK_COUNT < 1) ? 1
-                    : ((FIXED_PACK_COUNT > MAX_PACKS) ? MAX_PACKS : static_cast<uint8_t>(FIXED_PACK_COUNT));
+                    : ((FIXED_PACK_COUNT > POLL_PACKS) ? POLL_PACKS : static_cast<uint8_t>(FIXED_PACK_COUNT));
                 for (uint8_t i = 0; i < fixed_n; ++i) {
                     active_out[cnt] = cycle_packs[i];
                     slots_out[cnt] = i;
                     cnt++;
                 }
             } else {
-                for (uint8_t i = 0; i < MAX_PACKS; ++i) {
+                for (uint8_t i = 0; i < POLL_PACKS; ++i) {
                     if (cycle_online[i]) {
                         active_out[cnt] = cycle_packs[i];
                         slots_out[cnt] = i;
@@ -1166,7 +1196,7 @@ static void bat_poll_task(void* arg) {
                           static_cast<unsigned long>(g_inv_resp_count.load(std::memory_order_relaxed)),
                           static_cast<unsigned long>(g_inv_raw_bytes.load(std::memory_order_relaxed)));
             if (g_auto_cell_log.load(std::memory_order_relaxed)) {
-                for (uint8_t idx = 0; idx < MAX_PACKS; ++idx) {
+                for (uint8_t idx = 0; idx < POLL_PACKS; ++idx) {
                     if (online_snap[idx] && packs_snap[idx].ext.cell_count > 0) {
                         print_pack_cells(idx, packs_snap[idx]);
                     }
@@ -1936,7 +1966,7 @@ static void handle_serial_cli() {
                               bridge_active_snap ? "ACTIVE" : "MONITOR_ONLY",
                               POLICY_USER_APPROVED ? "YES" : "NO",
                               dyn_disc_snap ? "ON" : "FIXED",
-                              snap.pack_count, static_cast<unsigned>(MAX_PACKS),
+                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
                               snap.core.valid ? "YES" : "INHIBIT");
                 Serial.printf("Bank: V=%.2fV I=%.2fA SOC=%.1f%% (rawSOC=%.1f%%) SOH=%.1f%% CVL=%.2fV DVL=%.2fV CCL=%.1fA DCL=%.1fA | ok=%lu err=%lu minC=%umV maxC=%umV\n",
                               snap.bus_v,
@@ -1964,7 +1994,7 @@ static void handle_serial_cli() {
                               static_cast<unsigned long>(dsnap.inv_63),
                               static_cast<unsigned long>(dsnap.inv_other),
                               static_cast<unsigned long>(dsnap.inv_mtx_miss));
-                for (int i = 0; i < MAX_PACKS; ++i) {
+                for (int i = 0; i < POLL_PACKS; ++i) {
                     const PackState& ps = ps_snap[i];
                     if (online_snap[i]) {
                         Serial.printf("  Pack#%d (addr=%u) [ONLINE]: age=%lums V=%.2fV I=%.2fA SOC=%.1f%% prot=%#06x fault=%#04x\n",
@@ -1981,7 +2011,7 @@ static void handle_serial_cli() {
                     : ((dsnap.inv_61 > 0u && dsnap.inv_63 == 0u) ? "SCAN_61H_ONLY (USE/LIA)" : "IDLE/OTHER");
                 Serial.printf("[DIAG BANK] valid=%s packs=%u/%u inhibit=%lu (last=%s @-%lums dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums bat_ok=%lu bat_err=%lu retryOk=%lu\n",
                               snap.core.valid ? "YES" : "INHIBIT",
-                              snap.pack_count, static_cast<unsigned>(MAX_PACKS),
+                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
                               static_cast<unsigned long>(dsnap.inhibit_count),
                               inhibit_reason_name(dsnap.last_inhibit_reason),
                               static_cast<unsigned long>(age_since_ms(now_cli, dsnap.last_inhibit_ms)),
@@ -2018,10 +2048,10 @@ static void handle_serial_cli() {
             } else if (std::strcmp(cmd_buf, "packs") == 0) {
                 Serial.printf("DynDiscovery=%s | ActivePacks=%u/%u | BankValid=%s | Cap=%.0fAh CCL=%.1fA DCL=%.1fA\n",
                               dyn_disc_snap ? "ON" : "FIXED",
-                              snap.pack_count, static_cast<unsigned>(MAX_PACKS),
+                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
                               snap.core.valid ? "YES" : "INHIBIT",
                               snap.core.capacity_ah, snap.core.ccl, snap.core.dcl);
-                for (int i = 0; i < MAX_PACKS; ++i) {
+                for (int i = 0; i < POLL_PACKS; ++i) {
                     const PackState& ps = ps_snap[i];
                     if (online_snap[i]) {
                         Serial.printf("  Slot#%d (addr=%u): ONLINE  V=%.2fV I=%.2fA SOC=%.1f%% miss=%u age=%lums\n",
@@ -2033,10 +2063,11 @@ static void handle_serial_cli() {
                 }
             } else if (std::strcmp(cmd_buf, "rescan") == 0) {
                 g_force_rescan_packs = true;
-                Serial.println("Memicu rescan seluruh slot Pack #1..#4 (addr 1..4)...");
+                Serial.printf("Memicu rescan seluruh slot Pack #1..#%u (addr 1..%u)...\n",
+                              static_cast<unsigned>(POLL_PACKS), static_cast<unsigned>(POLL_PACKS));
             } else if (std::strcmp(cmd_buf, "cells") == 0) {
                 bool printed = false;
-                for (int i = 0; i < MAX_PACKS; ++i) {
+                for (int i = 0; i < POLL_PACKS; ++i) {
                     if (online_snap[i] && ps_snap[i].ext.cell_count > 0) {
                         print_pack_cells(static_cast<uint8_t>(i), ps_snap[i]);
                         printed = true;
@@ -2098,11 +2129,12 @@ void setup() {
 #endif
 
     Serial.printf("\n=== SHOTO <-> SAMOTO BMS BRIDGE v%s ===\n", SW_VERSION);
-    Serial.printf("Mode=%s | PolicyApproved=%s | Proto=%s | DynDiscovery=%s | MaxPacks=%d | FixedPacks=%d | HA_MQTT=%d\n",
+    Serial.printf("Mode=%s | PolicyApproved=%s | Proto=%s | DynDiscovery=%s | PollPacks=%d | MaxPacks=%d | FixedPacks=%d | HA_MQTT=%d\n",
                   g_bridge_active ? "ACTIVE" : "MONITOR_ONLY",
                   POLICY_USER_APPROVED ? "YES" : "NO",
                   proto_name(g_active_proto),
                   g_dynamic_discovery ? "ON" : "FIXED",
+                  static_cast<int>(POLL_PACKS),
                   static_cast<int>(MAX_PACKS),
                   FIXED_PACK_COUNT,
                   static_cast<int>(ENABLE_HA_MQTT));

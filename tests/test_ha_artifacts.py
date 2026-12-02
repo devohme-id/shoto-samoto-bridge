@@ -15,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HA_DIR = REPO_ROOT / "shared" / "homeassistant"
 CODEC_HPP = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "ha_mqtt_codec.hpp"
 CONFIG_H = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "config.h"
+BRIDGE_INO = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "shoto_samoto_bridge.ino"
 PLATFORMIO_INI = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "platformio.ini"
 
 BUILTIN_LOVELACE_CARDS = {
@@ -165,6 +166,9 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
         for token in (
             "SITE_PROFILE_IHF6200",
             "SITE_PROFILE_ILS6300",
+            "SITE_POLL_PACK_COUNT",
+            "#define SITE_POLL_PACK_COUNT     3",
+            "#define SITE_POLL_PACK_COUNT     2",
             '"shoto_ihf6200"',
             '"PLTS Samoto IHF6200"',
             '"shoto_bridge/ihf6200"',
@@ -173,6 +177,9 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
             '"shoto_bridge/ils6300"',
         ):
             self.assertIn(token, cfg_text)
+
+        ino_text = BRIDGE_INO.read_text(encoding="utf-8")
+        self.assertIn("POLL_PACKS", ino_text)
 
         pio_text = PLATFORMIO_INI.read_text(encoding="utf-8")
         for env_name in (

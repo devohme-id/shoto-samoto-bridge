@@ -1225,6 +1225,17 @@ inline bool aggregate_bank(
     return b.core.valid;
 }
 
+inline bool should_evict_missed_pack(
+    uint8_t miss_count, uint8_t offline_misses,
+    uint32_t sample_age_ms, uint32_t freshness_ms, uint32_t guard_margin_ms = 2500u)
+{
+    if (miss_count >= offline_misses) return true;
+    if (freshness_ms > guard_margin_ms && sample_age_ms >= (freshness_ms - guard_margin_ms)) {
+        return true;
+    }
+    return false;
+}
+
 // -------------------- Pylontech LV RS485 Inverter Emulator --------------------
 
 inline uint16_t temp_c_to_deci_k(float temp_c) {

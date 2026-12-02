@@ -1,7 +1,7 @@
 # Laporan Forensik: Flapping Pack (3↔1), Drop 0 V, & Reboot Bridge `IHF6200` (`2026-12-01`)
 
-> **Tanggal Investigasi:** `2026-12-01` (`20:30 WIB`) · **Target Sistem:** `PLTS Samoto IHF6200` (`shoto_ihf6200`, 3-pack `SD-BA430`) vs pembanding `PLTS Samoto ILS6300` (`shoto_ils6300`, 2-pack)  
-> **Status:** **Perbaikan Firmware `v3.2.0` Selesai & Terverifikasi Host** (menunggu re-flash USB ke kedua ESP32 + inspeksi fisik RS485 `IHF6200`).
+> **Tanggal Investigasi:** `2026-12-01` (`20:30–22:00 WIB`) · **Target Sistem:** `PLTS Samoto IHF6200` (`shoto_ihf6200`, 3-pack `SD-BA430`) vs pembanding `PLTS Samoto ILS6300` (`shoto_ils6300`, 2-pack)  
+> **Status:** **Pembaruan Firmware `v3.2.2` Selesai & Terverifikasi Host** (menghilangkan trip `INHIBIT: STALE` + mengunci slot poll aktual `IHF6200 = 3 pack` & `ILS6300 = 2 pack`; menunggu re-flash USB + capture `diag`/`packs`/`batraw` fisik `IHF6200`).
 
 ---
 
@@ -65,10 +65,30 @@ Pengambilan data histori read-only via REST API `/api/history/period` dan `/api/
 
 ---
 
-## 5. Checklist Lapangan Tambahan Khusus `IHF6200` (Wajib Dicek Saat Flash Ulang)
+## 5. Verifikasi Live `v3.2.0` (`21:37–21:55 WIB`), Insiden `INHIBIT: STALE`, & Perbaikan `v3.2.1 → v3.2.2`
 
-Karena `ILS6300` pada topologi dan kode yang identik mencatat `bat_err = 0` sedangkan `IHF6200` mencatat ribuan error yang terkonsentrasi pada `Pack 1` & `Pack 2` saat arus DC tinggi, setelah mem-flash firmware `v3.2.0` ke kedua ESP32:
+Setelah `v3.2.0` diunggah ke `IHF6200`, pembacaan langsung pada Home Assistant dan Serial Monitor mengonfirmasi:
+1. **Perbaikan yang langsung tercapai (`0` kejadian):** drop **`0 V`** hilang total (`49.65–49.77 V`), reboot TWDT ESP32 hilang total (`sys_uptime_s` naik mulus tanpa reset hingga `1082 s`), dan saat offline HA menampilkan `unknown` alih-alih `0`.
+2. **Temuan Lockstep Miss pada `Pack 1` & `Pack 2`:** Dalam pengamatan hingga `21:55 WIB` (`bat_ok = 489`, `bat_err = 161`), **`Pack 3` (`addr=3`, `172` siklus) mencatat `0` miss (`100%` online)**, sedangkan **`Pack 1` (`addr=1`, `71` siklus) & `Pack 2` (`addr=2`, `88` siklus)** gagal dan pulih serempak, sementara `ILS6300` tetap mencatat **`0` error**.
+3. **Akar Masalah 5× Insiden `INHIBIT: STALE` (`21:41:18–21:48:44 WIB`, termasuk 3× switch singkat ke PLN):**
+   - Pada `v3.2.0`, `PACK_OFFLINE_MISSES = 4` dengan `1×` in-slot retry (`2 × 500 ms + 45 ms`) membuat durasi siklus saat `Pack 1` & `Pack 2` gagal bersama membengkak menjadi `~4,0–4,4 detik`.
+   - Sebelum menyentuh miss ke-4 (`OFFLINE`), `pack1_age_ms` & `pack2_age_ms` menembus batas `POLICY_FRESHNESS_MS = 14000 ms` (`diag_peak_age_ms = 14115–15299 ms`), sehingga `aggregate_bank()` menjatuhkan **seluruh bank** ke `INHIBIT_STALE` (`SOC = 0%`, `CCL = 0 A`, `DCL = 0 A`, `Allow Discharge = No`) selama `3–6 detik` meskipun **`Pack 3` masih sehat (`0` miss)**. Begitu keluar `INHIBIT_STALE`, inverter kembali, tetapi kondisi ini memicu switch PLN berulang kali.
 
-1. **Verifikasi kabel & pin RJ45 cascade antar-pack `IHF6200`:** Periksa konektor RJ45 antara `#1 RS485B ↔ #2 RS485A`, `#2 RS485B ↔ #3 RS485A`, dan terminator Endloop `120 Ω` pada port ujung `Pack 3 RS485B`.
-2. **Pisahkan rute kabel UTP RS485 dari kabel DC/PV/AC arus tinggi** di sekitar inverter `IHF6200` (induksi EMI menjelaskan lonjakan `bat_err` saat arus `55–60 A`).
-3. **Pertimbangkan upgrade transceiver RS485 terisolasi** (`Waveshare TTL TO RS485 (C)`) jika ground bounce tetap memicu error meski firmware sudah memiliki in-slot retry dan `PACK_OFFLINE_MISSES = 4`.
+### Perbaikan pada `v3.2.1 → v3.2.2`
+| Komponen | Perubahan (`v3.2.1 → v3.2.2`) | Tujuan |
+|---|---|---|
+| **Slot Aktual Per Situs (`v3.2.2`)** | Tambah `SITE_POLL_PACK_COUNT` & `POLL_PACKS` di [`config.h`](../../../shared/firmware/shoto_samoto_bridge/config.h) + [`shoto_samoto_bridge.ino`](../../../shared/firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino): **`IHF6200 = 3 pack` (`addr 1..3`)** & **`ILS6300 = 2 pack` (`addr 1..2`)** (`FIXED_PACK_COUNT` default ikut `SITE_POLL_PACK_COUNT`), sambil tetap menjaga `MAX_SUPPORTED_PACKS = 4` untuk skema `212` entitas HA | Menghilangkan 100% polling discovery sia-sia ke slot kosong (`Pack 4` pada `IHF6200` / `Pack 3..4` pada `ILS6300`) saat semua baterai aktual online, mempercepat siklus, dan menampilkan `x/3` / `x/2` pada CLI. |
+| **Budget Waktu & Retry (`v3.2.1`)** | `PACK_OFFLINE_MISSES = 3` (6 percobaan total), `POLICY_FRESHNESS_MS = 16000UL`, timeout default `TBD_BINARY` & discovery `380 ms` (+grace `+220 ms` bila byte masuk), & perketat `static_assert` berbasis `POLL_PACKS` | Mempercepat siklus saat pack gagal tanpa memutus frame yang sudah mulai masuk (`140B` tetap dilindungi grace `+220 ms`). |
+| **Eviksi Per-Pack Sebelum Stale Bank (`v3.2.1`)** | Tambah helper `should_evict_missed_pack()` ([`bridge_protocols.hpp`](../../../shared/firmware/shoto_samoto_bridge/bridge_protocols.hpp)) & pass eviksi post-poll di `bat_poll_task()` | Jika `Pack 1/2` menua mendekati batas freshness (`>= freshness_ms - 1500/2500 ms`) atau mencapai `3×` miss, hanya pack yang gagal tersebut dikeluarkan dari bank agar **`Pack 3` yang sehat tetap `valid=YES` (`100 Ah / 45 A / 80 A`) tanpa `INHIBIT_STALE`**. Jika **semua** pack gagal (`0` pack), sistem tetap *fail-closed* (`CCL=0 A / DCL=0 A`). |
+| **Regresi Unit Test (Suite 13 & Python)** | Tambah uji `should_evict_missed_pack()`, skenario `P1+P2` gagal + `P3` sehat, & fallback `0` pack fail-closed di [`tests/bridge_test.cpp`](../../../tests/bridge_test.cpp), plus assertion `SITE_POLL_PACK_COUNT`/`POLL_PACKS` di [`tests/test_ha_artifacts.py`](../../../tests/test_ha_artifacts.py) | Mencegah regresi trip `STALE` & memastikan profil jumlah pack situs tetap terjaga. |
+
+---
+
+## 6. Checklist Lapangan Tambahan Khusus `IHF6200` (Untuk Isolasi Penyebab Fisik `Pack 1 & 2`)
+
+Karena `ILS6300` pada kode dan topologi yang sama mencatat `bat_err = 0` sedangkan `IHF6200` mengalami *lockstep miss* khusus pada `Pack 1` & `Pack 2`:
+
+1. **Ambil bukti `batraw` pasca-upload `v3.2.1`:** Jalankan `diag`, `packs`, lalu `batraw` selama `15–20 detik` di Serial Monitor untuk memastikan apakah `addr=1/2` diam total (`[BAT RX 0B]`) atau menerima frame rusak/tabrakan.
+2. **Verifikasi kabel, urutan port, & pin RJ45 cascade antar-pack `IHF6200`:** Periksa konektor RJ45 antara port bridge `XY-K485 #1`, `#1 RS485A/B ↔ #2 RS485A/B ↔ #3 RS485A/B`, dan terminator Endloop `120 Ω` pada port ujung `RS485B`.
+3. **Pisahkan rute kabel UTP RS485 dari kabel DC/PV/AC arus tinggi** di sekitar inverter `IHF6200` (induksi EMI menjelaskan lonjakan `bat_err` saat arus `55–60 A`).
+4. **Pertimbangkan upgrade transceiver RS485 terisolasi** (`Waveshare TTL TO RS485 (C)`) jika ground bounce tetap memicu error meski firmware sudah memiliki in-slot retry dan eviksi anti-`STALE`.
