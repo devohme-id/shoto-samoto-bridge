@@ -527,14 +527,14 @@ Install aplikasi **Home Assistant** dari Play Store / App Store di HP Anda:
 | Ping LAN ke HAOS timeout dan akses pulih setelah Enter pada konsol VirtualBox | Status VM/guest dan koneksi Bridged perlu diperiksa saat kejadian | Bandingkan ping host, HAOS, dan gateway. Catat status VM dan uji Observer `:4357` sebelum Enter. [Prosedur diagnosis freeze VirtualBox](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md) |
 | Konsol menampilkan `systemd-logind.service: Watchdog timeout (limit 3min)` dan `systemd-journal` berhenti abnormal | Layanan sistem HAOS ikut terganggu. Periksa kemungkinan stall VM, I/O disk dan OOM | Ambil journal pada timestamp monotonic yang terlihat. Cocokkan dengan `VBox.log` dan log Windows. [Perintah pengambilan log](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md#ambil-log-boot-yang-memuat-kejadian) |
 | Kartu IHF6200 menampilkan INHIBIT, alasan `NONE`, dan 0/4 pack | Kartu dipicu oleh `bank_valid=off`. Field `inh` menyimpan alasan terakhir. | Cocokkan `bank_valid` dan `bank_pack_count` di Developer Tools dengan payload `shoto_bridge/ihf6200/bank`. Gunakan `diag` dan `63H` untuk menilai pembatasan di inverter. [Laporan dan bukti live](../../../ihf6200/docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md) |
-| Grafik HA `Pack Online` flapping `3↔1`, drop `0 V`, & `sys_uptime_s` sering reset | 1) Tabrakan `0x7C→0x7E` + `PACK_OFFLINE_MISSES=2` + `320 ms` cutoff di RS485<br>2) `ha_mqtt_task` memicu TWDT 10s saat Wi-Fi/TCP stall<br>3) Publish boot `0 V` & angka `0.0` saat `has_telem=false`<br>4) Pada `v3.2.0`, 2 pack gagal bersama menembus `14000 ms` & memicu `INHIBIT: STALE` ke pack sehat | Upgrade kedua ESP32 ke firmware bridge **`v3.2.2`** (`SITE_POLL_PACK_COUNT = 3` untuk `IHF6200` / `2` untuk `ILS6300`, `PACK_OFFLINE_MISSES=3`, `POLICY_FRESHNESS_MS=16000 ms`, timeout `380 ms` + grace `220 ms`, eviksi per-pack `should_evict_missed_pack()`, commit siklus atomik, `ha_mqtt_task` lepas TWDT + `WiFi.setSleep(false)`, payload JSON `null`). Untuk `IHF6200`, cek juga kabel/terminator cascade Pack 1↔2, `batraw`, & induksi EMI. [Laporan forensik `v3.2.0–v3.2.2`](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md) |
+| Grafik HA `Pack Online` flapping `3↔1`, drop `0 V`, & `sys_uptime_s` sering reset (atau `Bank Allow Charge` / `DELTA_V` switch PLN di 100% SOC) | 1) Tabrakan RS485 + `PACK_OFFLINE_MISSES=2`<br>2) `ha_mqtt_task` memicu TWDT 10s<br>3) Publish boot `0 V` & `0.0`<br>4) Pada `100% SOC`, cut-off `3650 mV` tanpa histeresis/tapering & `DELTA_V` top-of-charge mematikan discharge | Upgrade kedua ESP32 ke firmware bridge **`v3.3.0`** (`CVL 53.2 V`, CCL tapering `3450/3520/3580 mV`, histeresis `3650→3450 mV`, top-of-charge `DELTA_V` blokir charge saja `0x40`, `SITE_POLL_PACK_COUNT = 3/2`, eviksi anti-`STALE`, detach TWDT dari MQTT, payload JSON `null`). [Laporan 2026-12-01](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md) · [Laporan 2026-12-02/03](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md) |
 
 ---
 
-### Prosedur Diagnosa 100%: Issue Auto-Switch ke PLN & Inverter Membaca `Battery = 0%` (Faktor Firmware ESP32)
+### Diagnosis auto-switch ke PLN dan `Battery = 0%`
 
 > **Konteks:** Pada kondisi sehat, `inv_bridge_task` (`Core 1`, prioritas `3`) membalas request inverter `63H`/`61H`/`62H` dalam `< 6 ms` waktu proses (`< 127 ms` total wire time 9600 baud), masih di dalam window jeda polling `IHF6200` (`170–212 ms`). Namun apabila inverter menampilkan **`Battery = 0%`** dan **auto-switch ke PLN** (meski tegangan baterai masih `49–50 V` > batas manual `46 V`), terdapat **3 mekanisme di firmware/sistem** yang dapat memicunya:
-> 1. **`INHIBIT` Aktif (`bank.core.valid == false`):** Bridge tetap membalas inverter, tetapi mengirim **`SOC = 0%`** pada frame `61H`, **`CCL = 0 A / DCL = 0 A / Allow Discharge = No (0x00)`** pada `63H`, dan bit **`System Fault`** pada `62H`. Begitu terjadi walau sesaat (`1–2 detik`), inverter berpindah ke PLN dan dapat **terkunci di PLN** hingga memenuhi batas *Return To Battery* inverter. Pemicu timing sisi baterai: `INHIBIT_STALE` (`> 9000 ms` akibat beberapa kali timeout `2 × 500 ms` per pack + poll/audit EEPROM), `INHIBIT_DELTA_V` (`> 1.0 V` setelah `1×` retry), atau `INHIBIT_CRITICAL`.
+> 1. Pada **`INHIBIT` aktif dengan telemetri tersedia**, bridge mengirim `61H` dengan SOC 0%, `63H` dengan CCL/DCL 0 A dan izin `0x00`, serta bit System Fault pada `62H`. Sinyal tersebut dapat memicu transfer ke PLN, sesuai mode dan pengaturan inverter. Pemicu yang tercatat pada `v3.3.0` mencakup `INHIBIT_STALE` (umur sampel pack aktif `> 16000 ms` pada mode fixed atau bila semua pack ter-eviksi), `INHIBIT_DELTA_V` (selisih di bawah `50.5 V` atau `> 2.5 V` — selisih normal `<= 2.5 V` di atas `50.5 V` kini hanya memblokir charge `0x40`) dan `INHIBIT_CRITICAL`.
 > 2. **Balasan Diam / Ter-drop (`return 0`):** Bridge sengaja diam bila `Bridge Mode = MONITOR_ONLY` (atau tersimpan di NVS), `Packs = 0/4`, terjadi `Inv Mutex Miss > 0` (mutex `g_snap_mutex` tertahan `> 10 ms` di Core 0 ketika Wi-Fi/MQTT sibuk), kabel RS485 inverter longgar/terbalik, atau setting Menu inverter bukan `PYL` (`IHF6200`) / `BTT=USER + BnS=On` (`ILS6300`).
 > 3. **ESP32 Reboot Sesaat (Brownout / WDT):** Aktifnya radio Wi-Fi `ENABLE_HA_MQTT = 1` menaikkan lonjakan arus TX (`250–400 mA`) + beban `2× XY-K485`; adaptor/kabel 5 V yang lemah memicu reset berulang (`Uptime` kecil) sehingga komunikasi ke inverter putus `~3 detik` tiap restart.
 
@@ -546,6 +546,12 @@ Catat atau screenshot **6 kelompok nilai berikut** dari **View 4: *Action Center
 4. **Frame TX Terakhir:** **`Last TX 61H Frame`** dan **`Last TX 63H Frame`** *(byte hex SOC di frame `61H` menunjukkan apakah ESP32 benar-benar mengirim literal `00` = `0%` atau SOC normal)*.
 5. **Stabilitas Daya ESP32:** **`Uptime (s)`** dan **`Wi-Fi RSSI`** *(uptime yang kembali kecil menandakan reboot/brownout)*.
 6. **Observasi Inverter:** Apakah angka `0%` di LCD inverter **terus-menerus** atau **normal lalu mendadak drop ke `0%` sesaat** saat pindah ke PLN, serta pastikan `Menu 05 = PYL` (`IHF6200`) / `Menu 24=USER, 25=On, 31=0` (`ILS6300`).
+
+#### IHF6200 pindah otomatis ke PLN saat SOC 100%
+
+Pada 2 Desember 2026 operator melaporkan IHF6200 berpindah otomatis ke PLN saat baterai penuh. Activity HA memperlihatkan `CRITICAL` dan `DELTA_V` bergantian. `Bank Inhibit Reason` menyimpan alasan trip terakhir. Bank yang pulih tetap dapat menampilkan alasan tersebut. `NONE` muncul saat catatan kosong, misalnya setelah boot atau reset diagnostik. `Unavailable` mengikuti availability MQTT. Gunakan `Bank Valid`, `Inhibit Count`, kedua izin dan batas arus untuk menelusuri durasi pembatasan. [Riwayat dan hasil uji](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md)
+
+Mulai dari 15:48:44 (`CRITICAL`) dan 15:50:14 (`DELTA_V`). Cocokkan detik `Mains/Bypass` dan kode status di LCD/Siseli dengan `Bank Allow Discharge`, DCL, `Bank Valid` dan `Last TX 61H/62H/63H`. `63H=0x00` bersama bank invalid dan System Fault mendukung inhibit penuh. Jika balasan PYL berhenti, cek `BMS Communication Normal` dan uptime ESP32. Jika discharge dan komunikasi tetap aktif, cocokkan alarm `62H`, daya PV/beban, serta prioritas sumber inverter. [Pembeda pemicu transfer](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md#bukti-yang-menentukan-pemicu-transfer-ke-pln)
 
 #### Studi Kasus Lapangan: Kecocokan 1:1 Data `solar.siseli.com` (`52.1 V` + `0%` + `Charge 0 A` + `Error 04`)
 
@@ -564,15 +570,12 @@ Catat atau screenshot **6 kelompok nilai berikut** dari **View 4: *Action Center
 >    - **`61H`:** tegangan asli (**`52.1 V`**), tetapi **`SOC = 0%`** dan arus **`0 A`**.
 >    - **`63H`:** **`CCL = 0 A`**, **`DCL = 0 A`**, **`Allow Charge = No`**, **`Allow Discharge = No` (`0x00`)** → membuat `battery charge current = 0 A`.
 >    - **`62H`:** bit **`System Fault`** ON.
->    - **Perhatikan tegangan `52.1 V` (zona puncak LFP 15S):** di zona ini ada **3 pemicu `INHIBIT` paling mungkin**:
->      - **`INHIBIT_CRITICAL`** — ada 1 sel melonjak **`>= 3750 mV`** saat charging ([`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456-L463)).
->      - **`INHIBIT_DELTA_V`** — selisih tegangan antar 3 pack **`> 1,0 V`** (misalnya 1 pack lebih dulu penuh / cut-off MOSFET charge).
->      - **`INHIBIT_STALE`** — salah satu pack gagal dibaca **`> 9000 ms`**.
+>    - Pada SD-BA430 TLV Format B `v3.2.2`, `INHIBIT_CRITICAL` dapat muncul karena suhu ekstrem atau proteksi OV dan UV pada pack yang sama. OV sel tunggal pada 3750 mV membatasi charge. `INHIBIT_DELTA_V` menunjukkan delta tegangan terlapor antarpaket di atas ambang aktif. `INHIBIT_STALE` menunjukkan sampel pack aktif berumur lebih dari 16000 ms. [Parser dan proteksi per arah](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L448)
 > 2. **Kondisi B — Komunikasi RS485 Inverter ↔ ESP32 terputus / timeout (`BMS Communication Normal = No`)**
 >    Di mode **`PYL`**, bila inverter berhenti menerima balasan `61H/63H` (mis. `Bridge Mode = MONITOR_ONLY`, `Inv Mutex Miss > 0`, kabel RS485 longgar, atau ESP32 reboot brownout), inverter tetap membaca tegangan terminal DC (**`52.1 V`**), menjatuhkan `battery capacity` ke **`0%`**, memunculkan **Error `04`**, dan menahan `charge current = 0 A`.
 >
 > **Cara membedakan Kond. A vs Kond. B dalam 30 detik:**
-> - Cek panel *BMS Status* di `solar.siseli.com` saat kejadian: **`BMS Communication Normal = Yes`** berarti **100% Kondisi A (`INHIBIT` ESP32)**; **`No`** berarti **Kondisi B (putus komunikasi / reboot ESP32)**.
+> - Cek panel *BMS Status* di Siseli saat kejadian. Komunikasi normal dengan `63H=0x00` dan `Bank Valid=off` mendukung Kondisi A. Komunikasi putus dan TX yang berhenti mendukung Kondisi B.
 > - Buka **HA View 4** (`PLTS IHF6200`) untuk melihat counter pastinya: `Inhibit Count` & `Alasan Inhibit` (`CRITICAL` / `DELTA_V` / `STALE`), `Peak Poll Age (ms)`, `Peak Pack Delta V (V)`, `Bank Prot Flags` & `Cell Max (mV)` di zona `52.1 V`, `Inverter Mutex Miss`, `Battery Poll Errors`, serta grafik **`Uptime`** (cek apakah sempat jatuh ke `0`).
 >
 > **Pembuktian Live (`2026-11-26` & `2026-11-27`):**
@@ -588,9 +591,9 @@ Catat atau screenshot **6 kelompok nilai berikut** dari **View 4: *Action Center
 >    - **Anti-Glitch `1×` Re-Poll Konfirmasi ([`shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino)):** setiap kali `pack_needs_prot_recheck()` mendeteksi `prot_flags != 0`, `critical`, atau penolakan charge/discharge, ESP32 menunggu `150 ms` lalu mem-poll ulang **hanya slot pack tersebut** sebelum mengirim status ke `g_bank`/inverter, disertai counter **`protRetry=OK/FAIL`** di Serial CLI `status`/`diag`.
 >    - ***Directional OV/UV Protection* ([`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456-L471)):** jika gangguan tetap ada setelah konfirmasi, OV (`>= 3650/3750 mV` sel atau `>= 56.5 V` pack) memblokir **Charge saja** (`CCL = 0 A`, `63H = 0x40`, tetap `Allow Discharge = Yes` & SOC asli tanpa `Error 04`); UV (`<= 2550 mV` sel atau `<= 40.5 V` pack) memblokir **Discharge saja** (`DCL = 0 A`, `63H = 0x80`, tetap `Allow Charge = Yes` agar bisa langsung charge). Termal ekstrem (`OT >= 65 °C` / `UT <= -10 °C`) & konflik OV+UV tetap `INHIBIT_CRITICAL` penuh. *(Re-flash ESP32 agar aktif live.)*
 >
-> **Dekoder 6 Pemicu `CRITICAL` dari Histori `Bank Prot Flags` ([`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456-L463)):**
+> **Dekoder `Prot Flags` SD-BA430 Format B.** Gunakan histori per pack untuk mengetahui apakah OV dan UV berasal dari pack yang sama. [Parser Shoto](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456)
 >
-> | Nilai Desimal `Prot Flags` | Bit Hex | Arti Pemicu `INHIBIT_CRITICAL` |
+> | Nilai Desimal `Prot Flags` | Bit Hex | Arti flag |
 > |---|---|---|
 > | `1` | `0x0001` | **Cell OV Prot** (`max_cell_mv >= 3750 mV`) |
 > | `2` | `0x0002` | **Pack OV Prot** (`bus_v >= 56.5 V`) |
@@ -599,11 +602,12 @@ Catat atau screenshot **6 kelompok nilai berikut** dari **View 4: *Action Center
 > | `512` | `0x0200` | **Over Temp Prot** (`max_temp_c >= 65.0 °C`) |
 > | `1024` | `0x0400` | **Under Temp Prot** (`min_temp_c <= -10.0 °C`, mis. sensor suhu tak terpasang terbaca `0x00` = `-50 °C`) |
 
-#### Tabel Interpretasi Hasil Diagnosa → Akar Masalah Pasti
-| Pola Temuan di View 4 HA / `diag` | Akar Masalah 100% Terbukti | Tindakan Perbaikan |
+#### Interpretasi hasil diagnosis
+
+| Pola temuan di View 4 HA atau `diag` | Interpretasi | Pemeriksaan atau tindakan |
 |---|---|---|
 | `Inhibit Count > 0` + `Alasan = STALE` + `Peak Poll Age > 14000/16000 ms` + `Bat Err` naik | Miss timing baca baterai melewati batas `POLICY_FRESHNESS_MS` (`14000 ms` di `v3.2.0`, `16000 ms` di `v3.2.1`) sebelum pack bermasalah dikeluarkan sehingga bridge mengirim `0%` + `0 A` | Upgrade ke **`v3.2.1`** (eviksi per-pack sebelum batas freshness agar pack sehat tidak ikut `STALE`), serta cek kabel/konektor cascade RJ45 Shoto, `batraw`, & Endloop `120 Ω`. |
-| `Inhibit Count > 0` + `Alasan = DELTA_V` (`Peak Delta V > 1.0 V`) | Selisih tegangan antar pack melampaui `POLICY_MAX_DELTA_V` saat beban berat/imbalance | Cek pembagian arus `Pack #1..#4` di View 2 (terminal busbar kencang & kabel sama panjang); naikkan `Policy Max Delta V` sementara di View 4 bila perlu sambil seimbangkan pack. |
+| `Inhibit Count` naik dan alasan berubah ke `DELTA_V` | Selisih tegangan terlapor antarpaket melewati ambang aktif | Cocokkan `last_inh_dv` dengan `Policy Max Delta V`, serta voltase, arus, umur sampel dan `miss` tiap pack. Jika sampel segar dan delta berulang, periksa jalur DC untuk pack yang berbeda. |
 | **`Inverter Mutex Miss > 0`** | Task inverter (`Core 1`) gagal mengambil `g_snap_mutex` dalam `10 ms` sehingga balasan frame inverter di-drop | Tambah timeout mutex `inv_bridge_task` atau pisahkan lock/copy snapshot non-blocking di `bat_poll_task`/`ha_mqtt_task`. |
 | `Bridge Mode = MONITOR_ONLY` | Bridge berada di mode intip (terbawa dari NVS/config) sehingga tidak membalas inverter | Buka `Maintenance Unlock` di View 4 → ubah `Mode Bridge Inverter` ke `ACTIVE`. |
 | `Mode Inverter = IDLE_OTHER` / `SCAN_61H_ONLY` atau `Inv RX = 0` | Kabel RS485 ke inverter (`Pin 1/2`) terbalik/putus atau setting Menu BMS inverter belum aktif | Cek `Pin 2 Oranye = A(+)`, `Pin 1 Putih-Oranye = B(-)`, serta `Menu 05 = PYL` (`IHF6200`) / `24=USER, 25=On, 31=0` (`ILS6300`). |

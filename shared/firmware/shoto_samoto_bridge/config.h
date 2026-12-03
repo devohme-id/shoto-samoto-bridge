@@ -55,7 +55,7 @@
 //    3 pack -> CCL 90A, DCL 120A (capped) [IHF6200 24/7]
 //    4 pack -> CCL 90A, DCL 120A (capped) [ekspansi 4 pack]
 #define POLICY_USER_APPROVED   true
-#define POLICY_CVL_MAX_V       53.6f   // 15S LFP sweet spot 24/7 (3.573 V/sel) -> awet & minim stress
+#define POLICY_CVL_MAX_V       53.2f   // 15S LFP sweet spot anti-runner (3.547 V/sel) -> penuh 100% tanpa memicu 3650 mV & MOSFET cut-off
 #define POLICY_DVL_MIN_V       46.0f   // 3.067 V/sel -> batas cut-off discharge aman 15S LFP
 #define POLICY_CCL_1PACK_A     45.0f   // 0.45C saat hanya 1x 100Ah online
 #define POLICY_DCL_1PACK_A     80.0f   // 0.80C saat hanya 1x 100Ah online

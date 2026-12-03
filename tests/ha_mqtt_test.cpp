@@ -73,13 +73,13 @@ int main() {
     // 1. clamp_runtime_policy tests
     {
         RuntimePolicyOverride pol{};
-        pol.cvl_v = 53.6f;
+        pol.cvl_v = 53.2f;
         pol.dvl_v = 46.0f;
         pol.ccl_max_a = 60.0f;
         pol.dcl_max_a = 100.0f;
         pol.max_delta_v = 1.0f;
         clamp_runtime_policy(pol);
-        assert(std::fabs(pol.cvl_v - 53.6f) < 0.001f);
+        assert(std::fabs(pol.cvl_v - 53.2f) < 0.001f);
         assert(std::fabs(pol.dvl_v - 46.0f) < 0.001f);
         assert(std::fabs(pol.ccl_max_a - 60.0f) < 0.001f);
         assert(std::fabs(pol.dcl_max_a - 100.0f) < 0.001f);
@@ -118,7 +118,7 @@ int main() {
         pol.dcl_max_a = qnan;
         pol.max_delta_v = qnan;
         clamp_runtime_policy(pol);
-        assert(std::fabs(pol.cvl_v - 53.6f) < 0.001f);
+        assert(std::fabs(pol.cvl_v - 53.2f) < 0.001f);
         assert(std::fabs(pol.dvl_v - 46.0f) < 0.001f);
         assert(std::fabs(pol.ccl_max_a - 90.0f) < 0.001f);
         assert(std::fabs(pol.dcl_max_a - 120.0f) < 0.001f);

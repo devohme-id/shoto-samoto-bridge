@@ -988,6 +988,42 @@ inline bool pack_needs_prot_recheck(const PackState& p) {
            !p.core.allow_charge || !p.core.allow_discharge;
 }
 
+static constexpr uint16_t CELL_OV_TAPER_1_MV    = 3450u;
+static constexpr uint16_t CELL_OV_TAPER_2_MV    = 3520u;
+static constexpr uint16_t CELL_OV_TAPER_3_MV    = 3580u;
+static constexpr uint16_t CELL_OV_CUTOFF_MV     = 3650u;
+static constexpr uint16_t CELL_OV_RECOVER_MV    = 3450u;
+static constexpr float    TOPOFCHG_MIN_V        = 50.5f;
+static constexpr float    TOPOFCHG_MAX_DELTA_V  = 2.5f;
+
+struct ChargeGateState {
+    bool ov_charge_latched = false;
+    bool dv_charge_latched = false;
+};
+
+inline bool is_top_of_charge_delta_v(float min_v, float max_v, float max_delta_v) {
+    float dv = max_v - min_v;
+    return finite(min_v) && finite(max_v) && finite(max_delta_v) &&
+           (max_delta_v > 0.0f) && (dv > max_delta_v) &&
+           (min_v >= TOPOFCHG_MIN_V) && (dv <= TOPOFCHG_MAX_DELTA_V);
+}
+
+inline float compute_tapered_ccl(float base_ccl, uint16_t max_cell_mv, size_t active_pack_count) {
+    if (!finite(base_ccl) || base_ccl <= 0.0f) return 0.0f;
+    if (max_cell_mv == 0u || active_pack_count == 0u) return base_ccl;
+    if (max_cell_mv >= CELL_OV_CUTOFF_MV) return 0.0f;
+    float cap = base_ccl;
+    float n = static_cast<float>(active_pack_count);
+    if (max_cell_mv >= CELL_OV_TAPER_3_MV) {
+        cap = 5.0f;
+    } else if (max_cell_mv >= CELL_OV_TAPER_2_MV) {
+        cap = std::min(10.0f, 5.0f * n);
+    } else if (max_cell_mv >= CELL_OV_TAPER_1_MV) {
+        cap = std::min(20.0f, 10.0f * n);
+    }
+    return std::min(base_ccl, cap);
+}
+
 inline InhibitReason classify_bank_inhibit(
     const PackState* packs, size_t count, uint32_t now_ms, const Policy& pol,
     float* delta_v_out = nullptr, uint32_t* max_age_out = nullptr)
@@ -1028,7 +1064,10 @@ inline InhibitReason classify_bank_inhibit(
     if (any_stale) return INHIBIT_STALE;
     if (any_unusable) return INHIBIT_INCOMPLETE;
     if (!(cvl_lim > dvl_lim)) return INHIBIT_LIMITS;
-    if (n >= 2u && (max_v - min_v) > pol.max_delta_v) return INHIBIT_DELTA_V;
+    if (n >= 2u && (max_v - min_v) > pol.max_delta_v &&
+        !is_top_of_charge_delta_v(min_v, max_v, pol.max_delta_v)) {
+        return INHIBIT_DELTA_V;
+    }
     return INHIBIT_NONE;
 }
 
@@ -1089,6 +1128,33 @@ inline bool aggregate_bank(
         b.has_telemetry = packs[0].core.complete || packs[1].core.complete;
         b.pack_count = 2;
         b.core = aggregate(packs[0].core, packs[1].core, now_ms, pol);
+        float min_v2 = std::min(packs[0].core.bus_v, packs[1].core.bus_v);
+        float max_v2 = std::max(packs[0].core.bus_v, packs[1].core.bus_v);
+        if (!b.core.valid && pol.approved && finite(pol.max_delta_v) && pol.max_delta_v > 0.0f &&
+            finite(pol.charge_cap) && pol.charge_cap >= 0.0f &&
+            finite(pol.discharge_cap) && pol.discharge_cap >= 0.0f &&
+            usable(packs[0].core, now_ms, pol) && usable(packs[1].core, now_ms, pol) &&
+            is_top_of_charge_delta_v(min_v2, max_v2, pol.max_delta_v)) {
+            float cvl2 = std::min(packs[0].core.cvl, packs[1].core.cvl);
+            float dvl2 = std::max(packs[0].core.dvl, packs[1].core.dvl);
+            if (cvl2 > dvl2) {
+                float cap2 = packs[0].core.capacity_ah + packs[1].core.capacity_ah;
+                b.core.cvl = cvl2;
+                b.core.dvl = dvl2;
+                b.core.capacity_ah = cap2;
+                b.core.soc = (cap2 > 0.0f)
+                    ? ((packs[0].core.soc * packs[0].core.capacity_ah + packs[1].core.soc * packs[1].core.capacity_ah) / cap2)
+                    : 0.5f * (packs[0].core.soc + packs[1].core.soc);
+                b.core.bus_a = packs[0].core.bus_a + packs[1].core.bus_a;
+                b.core.ccl = 0.0f;
+                b.core.dcl = (packs[0].core.allow_discharge && packs[1].core.allow_discharge)
+                    ? std::min(std::min(packs[0].core.dcl, packs[1].core.dcl), pol.discharge_cap)
+                    : 0.0f;
+                b.core.charge = false;
+                b.core.discharge = b.core.dcl > 0.0f;
+                b.core.valid = true;
+            }
+        }
         b.bus_v = 0.5f * (packs[0].core.bus_v + packs[1].core.bus_v);
         float cap_sum = packs[0].core.capacity_ah + packs[1].core.capacity_ah;
         b.raw_soc = (cap_sum > 0.0f)
@@ -1206,16 +1272,18 @@ inline bool aggregate_bank(
     b.cell_count = packs[0].ext.cell_count;
     std::memcpy(b.cell_mv, packs[0].ext.cell_mv, sizeof(b.cell_mv));
 
+    const bool normal_dv = (max_v - min_v) <= pol.max_delta_v;
+    const bool toc_dv = is_top_of_charge_delta_v(min_v, max_v, pol.max_delta_v);
     if (pol.approved && finite(pol.max_delta_v) && pol.max_delta_v > 0.0f &&
         finite(pol.charge_cap) && pol.charge_cap >= 0.0f &&
         finite(pol.discharge_cap) && pol.discharge_cap >= 0.0f &&
-        all_usable && (max_v - min_v) <= pol.max_delta_v && cvl_lim > dvl_lim) {
+        all_usable && (normal_dv || toc_dv) && cvl_lim > dvl_lim) {
         b.core.cvl = cvl_lim;
         b.core.dvl = dvl_lim;
         b.core.capacity_ah = cap_sum;
         b.core.soc = b.raw_soc;
         b.core.bus_a = sum_i;
-        b.core.ccl = all_chg ? std::min(min_ccl, pol.charge_cap) : 0.0f;
+        b.core.ccl = (!toc_dv && all_chg) ? std::min(min_ccl, pol.charge_cap) : 0.0f;
         b.core.dcl = all_dis ? std::min(min_dcl, pol.discharge_cap) : 0.0f;
         b.core.charge = b.core.ccl > 0.0f;
         b.core.discharge = b.core.dcl > 0.0f;
@@ -1223,6 +1291,57 @@ inline bool aggregate_bank(
     }
     out = b;
     return b.core.valid;
+}
+
+inline void apply_bank_charge_control(
+    BankExt& b, const PackState* packs, size_t count,
+    const Policy& pol, ChargeGateState& state)
+{
+    size_t n = std::min<size_t>(count, 4u);
+    if (n == 0u || !b.has_telemetry) {
+        state = ChargeGateState{};
+        return;
+    }
+    float min_v = 999.0f, max_v = -999.0f;
+    uint16_t max_cell_all = 0u;
+    bool any_cell_ov_prot = false;
+    for (size_t i = 0; i < n; ++i) {
+        min_v = std::min(min_v, packs[i].core.bus_v);
+        max_v = std::max(max_v, packs[i].core.bus_v);
+        if (packs[i].ext.max_cell_mv > max_cell_all) max_cell_all = packs[i].ext.max_cell_mv;
+        if ((packs[i].ext.prot_flags & 0x0003u) != 0u) any_cell_ov_prot = true;
+    }
+    if (max_cell_all == 0u) max_cell_all = b.max_cell_mv;
+
+    bool ov_now = (max_cell_all >= CELL_OV_CUTOFF_MV) || any_cell_ov_prot || ((b.prot_flags & 0x0003u) != 0u);
+    if (ov_now) {
+        state.ov_charge_latched = true;
+    } else if (state.ov_charge_latched) {
+        if (max_cell_all == 0u || max_cell_all <= CELL_OV_RECOVER_MV) {
+            state.ov_charge_latched = false;
+        }
+    }
+
+    if (n >= 2u && is_top_of_charge_delta_v(min_v, max_v, pol.max_delta_v)) {
+        state.dv_charge_latched = true;
+    } else if (state.dv_charge_latched) {
+        if (n < 2u || !finite(pol.max_delta_v) || (max_v - min_v) <= (0.5f * pol.max_delta_v)) {
+            state.dv_charge_latched = false;
+        }
+    }
+
+    if (!b.core.valid) return;
+
+    if (state.ov_charge_latched || state.dv_charge_latched) {
+        b.core.ccl = 0.0f;
+        b.core.charge = false;
+        return;
+    }
+
+    if (b.core.charge && b.core.ccl > 0.0f) {
+        b.core.ccl = compute_tapered_ccl(b.core.ccl, max_cell_all, n);
+        b.core.charge = (b.core.ccl > 0.0f);
+    }
 }
 
 inline bool should_evict_missed_pack(

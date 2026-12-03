@@ -1098,6 +1098,146 @@ int main() {
         assert(std::fabs(bank_empty.core.ccl - 0.0f) < 0.01f && std::fabs(bank_empty.core.dcl - 0.0f) < 0.01f);
     }
 
-    std::cout << "ALL 13 C++17 bridge protocol & safety suites PASS\n";
+    // 14. Full-charge anti-flapping: CCL tapering, OV charge hysteresis (3650 -> 3450 mV), & top-of-charge DELTA_V guard (v3.3.0)
+    {
+        // 14a. Dynamic CCL tapering math (3-pack 90A, 2-pack 60A, 1-pack 45A, no-cell pass-through)
+        assert(std::fabs(compute_tapered_ccl(90.0f, 3400u, 3u) - 90.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(90.0f, 3450u, 3u) - 20.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(90.0f, 3520u, 3u) - 10.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(90.0f, 3580u, 3u) - 5.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(90.0f, 3650u, 3u) - 0.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(45.0f, 3480u, 1u) - 10.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(45.0f, 3530u, 1u) - 5.0f) < 0.01f);
+        assert(std::fabs(compute_tapered_ccl(60.0f, 0u, 2u) - 60.0f) < 0.01f);
+
+        Policy pol{};
+        pol.approved = true;
+        pol.freshness_ms = 16000u;
+        pol.max_delta_v = 1.0f;
+        pol.charge_cap = 90.0f;
+        pol.discharge_cap = 120.0f;
+
+        auto make_full_pack = [](uint8_t addr, float v, uint16_t max_cmv) {
+            PackState p{};
+            p.detected_proto = PROTO_TBD_BINARY;
+            p.addr = addr;
+            p.core.complete = true;
+            p.core.identity_verified = true;
+            p.core.limits_verified = true;
+            p.core.sampled_ms = 10000u;
+            p.core.bus_v = v;
+            p.core.bus_a = 1.5f;
+            p.core.soc = 100.0f;
+            p.core.capacity_ah = 100.0f;
+            p.core.ccl = 90.0f;
+            p.core.dcl = 120.0f;
+            p.core.cvl = 53.2f;
+            p.core.dvl = 46.0f;
+            p.core.allow_charge = (max_cmv < CELL_OV_CUTOFF_MV);
+            p.core.allow_discharge = true;
+            p.core.critical = false;
+            p.ext.rem_cap_ah = 100.0f;
+            p.ext.soh = 100.0f;
+            p.ext.cell_count = 15u;
+            p.ext.min_cell_mv = 3400u;
+            p.ext.max_cell_mv = max_cmv;
+            p.ext.avg_temp_c = 34.0f;
+            return p;
+        };
+
+        // 14b. OV Hysteresis (3655mV -> OFF -> 3648mV stays OFF -> 3460mV stays OFF -> 3450mV ON @ 20A)
+        ChargeGateState cg{};
+        PackState p3[3] = {
+            make_full_pack(1u, 53.15f, 3655u),
+            make_full_pack(2u, 53.14f, 3550u),
+            make_full_pack(3u, 53.16f, 3540u)
+        };
+        BankExt b{};
+        assert(aggregate_bank(p3, 3u, 11000u, pol, b));
+        apply_bank_charge_control(b, p3, 3u, pol, cg);
+        assert(cg.ov_charge_latched && !b.core.charge && b.core.discharge && b.core.valid);
+        assert(std::fabs(b.core.ccl - 0.0f) < 0.01f && std::fabs(b.core.dcl - 120.0f) < 0.01f);
+
+        char out63[128];
+        size_t n63 = handle_pylontech_request("~200246630000FDA9\r", 18, b, out63, sizeof(out63));
+        assert(n63 > 18 && std::strncmp(out63 + n63 - 7, "40", 2) == 0); // Charge=NO, Discharge=YES
+
+        // Cell drops just below 3650mV -> MUST stay OFF (anti-flapping!)
+        p3[0] = make_full_pack(1u, 53.10f, 3648u);
+        assert(aggregate_bank(p3, 3u, 11000u, pol, b));
+        apply_bank_charge_control(b, p3, 3u, pol, cg);
+        assert(cg.ov_charge_latched && !b.core.charge && b.core.discharge);
+        assert(std::fabs(b.core.ccl - 0.0f) < 0.01f);
+
+        // Still above 3450mV (e.g. 3460mV) -> MUST stay OFF
+        p3[0] = make_full_pack(1u, 52.80f, 3460u);
+        assert(aggregate_bank(p3, 3u, 11000u, pol, b));
+        apply_bank_charge_control(b, p3, 3u, pol, cg);
+        assert(cg.ov_charge_latched && !b.core.charge);
+
+        // Drops to <= 3450mV -> hysteresis clears and permits gently tapered 20A charge
+        p3[0] = make_full_pack(1u, 52.40f, 3450u);
+        p3[1] = make_full_pack(2u, 52.38f, 3440u);
+        p3[2] = make_full_pack(3u, 52.42f, 3435u);
+        assert(aggregate_bank(p3, 3u, 11000u, pol, b));
+        apply_bank_charge_control(b, p3, 3u, pol, cg);
+        assert(!cg.ov_charge_latched && b.core.charge && b.core.discharge);
+        assert(std::fabs(b.core.ccl - 20.0f) < 0.01f);
+
+        // 14c. Top-of-charge DELTA_V (1.40V spread @ 51.8V vs 53.2V) on 3-pack IHF6200 & 2-pack ILS6300
+        // MUST block charge ONLY (63H=0x40, SOC=100%, DCL=120A/100A), NOT trip INHIBIT_DELTA_V to PLN!
+        PackState toc3[3] = {
+            make_full_pack(1u, 51.80f, 3500u),
+            make_full_pack(2u, 53.20f, 3550u),
+            make_full_pack(3u, 53.18f, 3540u)
+        };
+        assert(classify_bank_inhibit(toc3, 3u, 11000u, pol) == INHIBIT_NONE);
+        assert(aggregate_bank(toc3, 3u, 11000u, pol, b));
+        apply_bank_charge_control(b, toc3, 3u, pol, cg);
+        assert(cg.dv_charge_latched && b.core.valid && !b.core.charge && b.core.discharge);
+        assert(std::fabs(b.core.ccl - 0.0f) < 0.01f && std::fabs(b.core.dcl - 120.0f) < 0.01f);
+        assert(std::fabs(b.core.soc - 100.0f) < 0.01f);
+        n63 = handle_pylontech_request("~200246630000FDA9\r", 18, b, out63, sizeof(out63));
+        assert(n63 > 18 && std::strncmp(out63 + n63 - 7, "40", 2) == 0);
+
+        // 2-pack ILS6300 top-of-charge DELTA_V
+        ChargeGateState cg2{};
+        Policy pol2 = pol;
+        pol2.charge_cap = 60.0f;
+        pol2.discharge_cap = 100.0f;
+        PackState toc2[2] = {
+            make_full_pack(1u, 51.90f, 3490u),
+            make_full_pack(2u, 53.20f, 3540u)
+        };
+        toc2[0].core.ccl = 60.0f; toc2[0].core.dcl = 100.0f;
+        toc2[1].core.ccl = 60.0f; toc2[1].core.dcl = 100.0f;
+        assert(classify_bank_inhibit(toc2, 2u, 11000u, pol2) == INHIBIT_NONE);
+        assert(aggregate_bank(toc2, 2u, 11000u, pol2, b));
+        apply_bank_charge_control(b, toc2, 2u, pol2, cg2);
+        assert(cg2.dv_charge_latched && b.core.valid && !b.core.charge && b.core.discharge);
+        assert(std::fabs(b.core.ccl - 0.0f) < 0.01f && std::fabs(b.core.dcl - 100.0f) < 0.01f);
+
+        // Hysteresis recovery for dv_charge_latched only when dv <= 0.5V (0.5 * max_delta_v)
+        toc2[0].core.bus_v = 52.30f; // dv = 0.90V -> still latched!
+        assert(aggregate_bank(toc2, 2u, 11000u, pol2, b));
+        apply_bank_charge_control(b, toc2, 2u, pol2, cg2);
+        assert(cg2.dv_charge_latched && !b.core.charge);
+        toc2[0].core.bus_v = 52.80f; // dv = 0.40V <= 0.50V -> clears latch!
+        assert(aggregate_bank(toc2, 2u, 11000u, pol2, b));
+        apply_bank_charge_control(b, toc2, 2u, pol2, cg2);
+        assert(!cg2.dv_charge_latched && b.core.charge);
+
+        // 14d. Severe spread (>2.5V even @ high V, or discharged <50.5V) MUST STILL fail-closed INHIBIT_DELTA_V
+        toc3[0].core.bus_v = 50.60f; // dv = 2.60V > 2.5V
+        assert(classify_bank_inhibit(toc3, 3u, 11000u, pol) == INHIBIT_DELTA_V);
+        assert(!aggregate_bank(toc3, 3u, 11000u, pol, b));
+        assert(!b.core.valid && std::fabs(b.core.ccl - 0.0f) < 0.01f && std::fabs(b.core.dcl - 0.0f) < 0.01f);
+
+        toc2[0].core.bus_v = 49.50f; // min_v < 50.5V, dv = 3.70V
+        assert(classify_bank_inhibit(toc2, 2u, 11000u, pol2) == INHIBIT_DELTA_V);
+        assert(!aggregate_bank(toc2, 2u, 11000u, pol2, b));
+    }
+
+    std::cout << "ALL 14 C++17 bridge protocol & safety suites PASS\n";
     return 0;
 }

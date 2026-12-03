@@ -43,7 +43,7 @@
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.2.2";
+static constexpr const char* SW_VERSION = "3.3.0";
 static constexpr uint8_t MAX_PACKS = MAX_SUPPORTED_PACKS;
 static_assert(
     SITE_POLL_PACK_COUNT >= 1 && SITE_POLL_PACK_COUNT <= MAX_SUPPORTED_PACKS,
@@ -756,6 +756,8 @@ static void bat_poll_task(void* arg) {
     uint8_t probe_cursor = 0;
     size_t prev_active_count = 0;
     bool prev_bank_valid = false;
+    bool prev_allow_charge = true;
+    ChargeGateState charge_gate{};
 
     for (;;) {
         esp_task_wdt_reset();
@@ -998,14 +1000,17 @@ static void bat_poll_task(void* arg) {
         uint16_t prot_min_cell_log = 65535u;
         uint16_t prot_max_cell_log = 0u;
         for (size_t i = 0; i < active_count; ++i) {
-            if (pack_needs_prot_recheck(active_packs[i])) {
+            const PackState& p = active_packs[i];
+            bool ov_only = (!p.core.critical) && ((p.ext.prot_flags & ~0x0003u) == 0u) &&
+                           p.core.allow_discharge && !p.core.allow_charge;
+            if (pack_needs_prot_recheck(p) && !(charge_gate.ov_charge_latched && ov_only)) {
                 prot_slots[prot_slot_count++] = active_slots[i];
-                prot_mask_log |= active_packs[i].ext.prot_flags;
-                if (active_packs[i].ext.min_cell_mv > 0u && active_packs[i].ext.min_cell_mv < prot_min_cell_log) {
-                    prot_min_cell_log = active_packs[i].ext.min_cell_mv;
+                prot_mask_log |= p.ext.prot_flags;
+                if (p.ext.min_cell_mv > 0u && p.ext.min_cell_mv < prot_min_cell_log) {
+                    prot_min_cell_log = p.ext.min_cell_mv;
                 }
-                if (active_packs[i].ext.max_cell_mv > prot_max_cell_log) {
-                    prot_max_cell_log = active_packs[i].ext.max_cell_mv;
+                if (p.ext.max_cell_mv > prot_max_cell_log) {
+                    prot_max_cell_log = p.ext.max_cell_mv;
                 }
             }
         }
@@ -1055,7 +1060,8 @@ static void bat_poll_task(void* arg) {
 
         bool did_dv_retry = false;
         bool dv_retry_recovered = false;
-        if (!cand_bank.core.valid && reason == INHIBIT_DELTA_V && active_count >= 2u) {
+        if (active_count >= 2u && ((!cand_bank.core.valid && reason == INHIBIT_DELTA_V) ||
+            (cur_dv > pol.max_delta_v && !charge_gate.dv_charge_latched))) {
             Serial.printf("[RETRY] Transient deltaV=%.2fV > %.2fV -> re-polling %u packs...\n",
                           cur_dv, pol.max_delta_v, static_cast<unsigned>(active_count));
             for (size_t i = 0; i < active_count; ++i) {
@@ -1079,8 +1085,20 @@ static void bat_poll_task(void* arg) {
             aggregate_bank(active_packs, active_count, now_agg, pol, cand_bank);
             reason = classify_bank_inhibit(active_packs, active_count, now_agg, pol, &cur_dv, &cur_age);
             did_dv_retry = true;
-            dv_retry_recovered = cand_bank.core.valid;
+            dv_retry_recovered = cand_bank.core.valid && (cur_dv <= pol.max_delta_v);
         }
+
+        apply_bank_charge_control(cand_bank, active_packs, active_count, pol, charge_gate);
+        if (cand_bank.has_telemetry && (cand_bank.core.charge != prev_allow_charge)) {
+            Serial.printf("[CHG-GATE] AllowCharge=%s (ovLatch=%u dvLatch=%u ccl=%.1fA maxCell=%umV dV=%.2fV)\n",
+                          cand_bank.core.charge ? "ON" : "OFF",
+                          charge_gate.ov_charge_latched ? 1u : 0u,
+                          charge_gate.dv_charge_latched ? 1u : 0u,
+                          cand_bank.core.ccl,
+                          static_cast<unsigned>(cand_bank.max_cell_mv),
+                          cur_dv);
+        }
+        prev_allow_charge = cand_bank.core.charge;
 
         BankExt new_bank{};
         bool scale_changed = false;

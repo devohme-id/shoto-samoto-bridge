@@ -22,7 +22,7 @@ static constexpr size_t HA_MQTT_MAX_PAYLOAD = 1400u;
 // Hard 15S LFP (SD-BA430) policy limits
 static constexpr float HA_POLICY_CVL_MIN_V      = 51.0f;
 static constexpr float HA_POLICY_CVL_MAX_V      = 54.4f;
-static constexpr float HA_POLICY_CVL_DEFAULT_V  = 53.6f;
+static constexpr float HA_POLICY_CVL_DEFAULT_V  = 53.2f;
 
 static constexpr float HA_POLICY_DVL_MIN_V      = 44.0f;
 static constexpr float HA_POLICY_DVL_MAX_V      = 48.0f;

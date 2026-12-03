@@ -134,11 +134,11 @@
 | **`MODE_MONITOR_ONLY` vs `MODE_BRIDGE_ACTIVE`** | `MONITOR_ONLY` = hanya mengintip & mencatat data tanpa membalas inverter; `BRIDGE_ACTIVE` = aktif menjawab inverter. |
 | **`Dynamic Pack Discovery` (`Hot-Plug` / `Hot-Unplug`)** | Deteksi otomatis jumlah baterai (`1–4` pack) saat boot maupun saat pack ditambah/dilepas live, otomatis men-skala `Ah`, `CCL`, `DCL`, dan barcode `60H` tanpa upload ulang. |
 | **`Fail-Closed Safety`** | Prinsip keamanan gagal-aman: bila data rusak, baterai putus, kedaluwarsa, atau proteksi aktif, bridge wajib menutup izin arus (`CCL = 0 A`, `DCL = 0 A`, `INHIBIT`) alih-alih menebak angka. |
-| **`BankValid` (`YES` vs `INHIBIT`)** | `YES` = semua syarat keamanan terpenuhi dan bank aktif normal; `INHIBIT` = bank ditahan aman (`0 A`). |
-| **`InhibitReason`** | Penyebab spesifik `INHIBIT`: **`NONE`** (normal), **`NO_PACKS`** (0 baterai online), **`POLICY`** (policy invalid), **`CRITICAL`** (proteksi kritis aktif), **`STALE`** (data kedaluwarsa `> 9 detik`), **`INCOMPLETE`** (data pack tidak lengkap), **`LIMITS`** (`CVL <= DVL`), **`DELTA_V`** (selisih tegangan antarbaterai `> 1,0 V`). |
-| **`POLICY_FRESHNESS_MS` & `age`** | Batas usia data (`9000 ms` / 9 detik). `age` adalah umur sampel terakhir dari tiap pack (`ms`). |
-| **`dvRetry` (`ok/fail`)** | Penghitung konfirmasi baca ulang 1× saat `INHIBIT_DELTA_V`: angka pertama = pulih dari skew sesaat, angka kedua = selisih tegangan nyata bertahan (masuk `INHIBIT`). |
-| **`peakDV` & `peakAge`** | Selisih tegangan antarbaterai tertinggi dan umur data terlama sejak ESP32 menyala. |
+| **`BankValid` (`YES` / `INHIBIT`)** | `YES` berarti snapshot bank memenuhi syarat agregasi. Izin charge dan discharge diperiksa terpisah. `INHIBIT` menahan kedua batas arus di 0 A. |
+| **`InhibitReason`** | Klasifikasi `NONE`, `NO_PACKS`, `POLICY`, `CRITICAL`, `STALE`, `INCOMPLETE`, `LIMITS` atau `DELTA_V`. Di HA, `Bank Inhibit Reason` membaca alasan yang terakhir tercatat. `NONE` berarti catatan kosong. `DELTA_V` menunjukkan selisih tegangan terlapor melewati ambang aktif, default `1,0 V`. |
+| **`POLICY_FRESHNESS_MS` & `age`** | Batas usia sampel (`16000 ms` pada `v3.2.2`). `age` per pack adalah umur sampel terakhir dalam milidetik. |
+| **`dvRetry` (`ok/fail`)** | Penghitung baca ulang ketika kandidat bank masuk `INHIBIT_DELTA_V`. Angka pertama mencatat bank yang kembali valid setelah baca ulang. Angka kedua mencatat bank yang masih invalid. |
+| **`peakDV` & `peakAge`** | Selisih tegangan terlapor tertinggi dan umur sampel terlama sejak boot atau `reset_diag`. |
 | **`mtxMiss`** | Jumlah kegagalan mengambil kunci memori (`g_snap_mutex`) di task inverter (normalnya `0`). |
 | **`PYL_FULL` vs `SCAN_61H_ONLY`** | Deteksi di perintah `diag`: **`PYL_FULL`** = inverter terkunci penuh (`63H + 61H + 62H`, mode `PYL`); **`SCAN_61H_ONLY`** = inverter hanya memindai `61H` (mode `USE` atau `LIA`). |
 

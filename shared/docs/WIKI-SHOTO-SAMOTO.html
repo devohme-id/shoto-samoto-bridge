@@ -588,8 +588,8 @@
       </div>
       <p><strong>Mengapa aturan manual <code>46 V Return To Mains Voltage</code> tidak terpakai?</strong> Karena pada mode <strong><code>Menu 05 = PYL</code></strong>, inverter mengikuti <strong><code>SOC (%)</code> &amp; izin <code>63H</code></strong> dari BMS. Begitu kapasitas terbaca <strong><code>0%</code></strong>, inverter langsung memicu <strong>Error 04</strong>, pindah ke PLN, dan menahan charging <code>0 A</code> &mdash; lalu dapat terkunci di PLN hingga memenuhi <code>BMS Returns To Battery Mode SOC</code> (tercatat <code>90%</code> pada capture Siseli sebelumnya).</p>
 
-      <h3>Dekoder 6 Pemicu <code>INHIBIT_CRITICAL</code> via <code>Bank Prot Flags</code> (<code>bridge_protocols.hpp:456-463</code>)</h3>
-      <p>Pada revisi lama sebelum proteksi per arah, <code>PROTO_TBD_BINARY</code> Format B mengaktifkan <code>critical</code> bila nilai <code>prot_flags != 0</code>. Untuk mengetahui pemicu spesifiknya, klik histori <strong><code>Bank Prot Flags</code></strong> (View 1) dan <strong><code>Pack #1/#2/#3 Prot Flags</code></strong> (View 2) pada jam kejadian <code>Error 04</code>:</p>
+      <h3>Dekoder <code>Prot Flags</code> untuk SD-BA430 Format B</h3>
+      <p>Pada revisi lama, setiap bit proteksi bisa memicu <code>CRITICAL</code>. Pada <code>v3.2.2</code>, suhu ekstrem atau proteksi OV dan UV pada satu pack memicu <code>CRITICAL</code> penuh. <code>Bank Prot Flags</code> menggabungkan flag semua pack, jadi periksa juga histori <code>Pack #1/#2/#3 Prot Flags</code> di View 2 pada jam kejadian.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Nilai Desimal HA (<code>prot_flags</code>)</th><th>Bit Hex</th><th>Kondisi Pemicu di <code>bridge_protocols.hpp</code></th><th>Ambang Batas Aktif</th></tr></thead>
@@ -610,17 +610,17 @@
 
       <div class="callout warn">
         <span class="callout-title">Kondisi A &mdash; Firmware ESP32 masuk <code>INHIBIT</code> (<code>bank.core.valid == false</code>)</span>
-        <p>Di <code>bridge_protocols.hpp</code> (baris <code>1250&ndash;1270</code> &amp; <code>1331</code>), saat <code>INHIBIT</code> aktif, bridge <strong>tetap membalas</strong> inverter dengan:</p>
+        <p>Saat <code>INHIBIT</code> aktif dan telemetri masih tersedia, bridge membalas permintaan inverter dengan frame berikut.</p>
         <ul>
           <li><strong><code>61H</code>:</strong> tegangan asli (<strong><code>52.1 V</code></strong>), tetapi <strong><code>SOC = 0%</code></strong> dan arus <strong><code>0 A</code></strong>.</li>
           <li><strong><code>63H</code>:</strong> <strong><code>CCL = 0 A</code></strong>, <strong><code>DCL = 0 A</code></strong>, <strong><code>Allow Charge = No</code></strong>, <strong><code>Allow Discharge = No</code> (<code>0x00</code>)</strong> &rarr; membuat <code>battery charge current = 0 A</code>.</li>
           <li><strong><code>62H</code>:</strong> bit <strong><code>System Fault</code></strong> ON (<code>p2 |= 1 &lt;&lt; 3</code>).</li>
         </ul>
-        <p><strong>Perhatikan tegangan <code>52.1 V</code> (zona puncak LFP 15S):</strong> di zona ini ada <strong>3 pemicu <code>INHIBIT</code> paling mungkin</strong>:</p>
+        <p>Periksa pemicu berikut pada firmware <code>v3.2.2</code>.</p>
         <ol>
-          <li><strong><code>INHIBIT_CRITICAL</code></strong> &mdash; ada 1 sel melonjak <strong><code>&gt;= 3750 mV</code></strong> saat charging (<code>bridge_protocols.hpp</code> baris <code>456&ndash;463</code>).</li>
-          <li><strong><code>INHIBIT_DELTA_V</code></strong> &mdash; selisih tegangan antar 3 pack <strong><code>&gt; 1,0 V</code></strong> (misalnya 1 pack lebih dulu penuh / cut-off MOSFET charge).</li>
-          <li><strong><code>INHIBIT_STALE</code></strong> &mdash; salah satu pack gagal dibaca <strong><code>&gt; 9000 ms</code></strong>.</li>
+          <li><code>INHIBIT_CRITICAL</code> menandakan pack kritis. Pada TLV Format B, periksa suhu dan kombinasi OV + UV per pack.</li>
+          <li><code>INHIBIT_DELTA_V</code> menandakan selisih tegangan terlapor antarpaket melewati ambang aktif setelah baca ulang. Ambang bawaan <code>1,0 V</code>.</li>
+          <li><code>INHIBIT_STALE</code> menandakan umur sampel pack aktif melewati <code>16000 ms</code>.</li>
         </ol>
       </div>
 
@@ -631,7 +631,7 @@
 
       <h3>Checklist 6 Data Wajib di HA View 4 &amp; Cara Memastikan 100%</h3>
       <ol>
-        <li><strong>Cek <code>solar.siseli.com</code> (panel BMS Status):</strong> Apakah <code>BMS Communication Normal</code> bernilai <strong><code>Yes</code></strong> (= 100% <strong>Kondisi A</strong>) atau <strong><code>No</code></strong> (= <strong>Kondisi B</strong>)?</li>
+        <li>Periksa <code>BMS Communication Normal</code> di Siseli. <code>Yes</code> dengan <code>63H=0x00</code> dan <code>Bank Valid=off</code> mendukung Kondisi A. <code>No</code> dan TX yang berhenti mendukung Kondisi B.</li>
         <li><strong>Status Bank &amp; Mode (HA View 1 / View 4):</strong> <code>Bank Valid</code> (<code>YES</code>/<code>INHIBIT</code>), <code>Bank SOC</code>, <code>Active Packs</code>, <code>Bridge Mode</code> (<code>ACTIVE</code>/<code>MONITOR_ONLY</code>).</li>
         <li><strong>Diagnostik Timing &amp; Inhibit:</strong> <code>Inhibit Count</code>, <code>Alasan Inhibit</code> (<code>CRITICAL</code>/<code>DELTA_V</code>/<code>STALE</code>), <code>Peak Poll Age (ms)</code>, <code>Peak Pack Delta V (V)</code>, <code>Battery Poll OK/Errors</code>, plus <code>Bank Prot Flags</code> &amp; <code>Cell Max (mV)</code> di zona <code>52.1 V</code>.</li>
         <li><strong>Diagnostik Sisi Inverter:</strong> <code>Mode Inverter</code> (<code>PYL_FULL</code> vs <code>SCAN_61H_ONLY</code> vs <code>IDLE_OTHER</code>), <code>Inv RX/TX</code>, <code>Inv 61H/62H/63H</code>, <strong><code>Inverter Mutex Miss</code></strong>.</li>
@@ -641,11 +641,11 @@
 
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Pola Temuan di HA View 4 / <code>diag</code></th><th>Akar Masalah 100% Terbukti</th><th>Solusi Pasti</th></tr></thead>
+          <thead><tr><th>Pola Temuan di HA View 4 / <code>diag</code></th><th>Interpretasi</th><th>Pemeriksaan</th></tr></thead>
           <tbody>
-            <tr><td><code>Alasan = CRITICAL</code> + <code>Cell Max &gt;= 3750 mV</code> saat <code>52.1 V</code></td><td>1 sel puncak melompat (imbalance top-end) memicu <code>INHIBIT_CRITICAL</code></td><td>Top-balance pack bermasalah / turunkan CVL sementara (mis. <code>52.8&ndash;53.2 V</code>) &amp; kurangi arus charge saat hampir penuh.</td></tr>
-            <tr><td><code>Alasan = DELTA_V</code> (<code>Peak Delta V &gt; 1.0 V</code>)</td><td>1 pack penuh lebih dulu / beda tegangan antar pack paralel &gt; 1 V</td><td>Cek koneksi busbar paralel &amp; seimbangkan pack; cek pembagian arus Pack 1..3 di View 2.</td></tr>
-            <tr><td><code>Alasan = STALE</code> + <code>Peak Poll Age &gt; 9000 ms</code> + <code>Bat Err</code> naik</td><td>Miss timing sisi RS485 baterai melewati freshness <code>9000 ms</code></td><td>Cek cascade RJ45 Shoto &amp; Endloop 120 &Omega;; perbaiki kestabilan poll baterai.</td></tr>
+            <tr><td><code>CRITICAL</code> dan <code>Inhibit Count</code> naik</td><td>Bridge menandai setidaknya satu pack kritis</td><td>Cocokkan suhu min/maks, <code>Prot Flags</code> per pack, versi bridge, dan counter <code>protRetry</code>.</td></tr>
+            <tr><td><code>DELTA_V</code> dan <code>Inhibit Count</code> naik</td><td>Delta tegangan terlapor melewati ambang <code>pol_dv</code></td><td>Bandingkan <code>last_inh_dv</code> dengan tegangan, arus, usia sampel dan miss count tiap pack.</td></tr>
+            <tr><td><code>STALE</code> dan <code>Inhibit Count</code> naik</td><td>Umur sampel pack aktif melewati batas freshness</td><td>Bandingkan umur sampel dengan batas pada versi bridge, lalu periksa error polling dan cascade Shoto.</td></tr>
             <tr><td><strong><code>Inverter Mutex Miss &gt; 0</code></strong></td><td><code>inv_bridge_task</code> gagal ambil <code>g_snap_mutex</code> dalam <code>10 ms</code> saat Core 0 sibuk Wi-Fi/MQTT</td><td>Perpanjang wait mutex / ubah pola lock-free snapshot antara poll, MQTT, dan inverter.</td></tr>
             <tr><td><code>Bridge Mode = MONITOR_ONLY</code></td><td>ESP32 diset mode intip (NVS/config) sehingga tidak membalas inverter</td><td>Nyalakan <code>Maintenance Unlock</code> di View 4 &rarr; set <code>Bridge Mode = ACTIVE</code>.</td></tr>
             <tr><td><code>Uptime</code> jatuh ke <code>&lt; 300 s</code> berulang</td><td>ESP32 reboot/brownout saat puncak TX Wi-Fi (<code>250&ndash;400 mA</code>) atau WDT reset</td><td>Pakai adaptor 5 V &ge; 2 A &amp; kabel USB pendek/tebal, atau upgrade ke <code>Waveshare TTL TO RS485 (C)</code> terisolasi.</td></tr>
@@ -704,7 +704,7 @@
     </article>
 
     <!-- 5. POLICY CONFIG.H -->
-    <article class="wiki-article" id="policy-config" data-cat="audit" data-keywords="config.h POLICY_CVL_MAX_V POLICY_DVL_MIN_V 53.6 46.0 CCL DCL 90A 120A MAX_DELTA_V FRESHNESS 9000 return to mains 99% 99–100% 100% SOC penuh PYL Lithium USE VP PV IHF6200 PLN 0x40 0x80 0xC0 3650 mV">
+    <article class="wiki-article" id="policy-config" data-cat="audit" data-keywords="config.h POLICY_CVL_MAX_V POLICY_DVL_MIN_V 53.2 53.6 46.0 CCL DCL 90A 120A MAX_DELTA_V FRESHNESS 16000 return to mains 99% 99–100% 100% SOC penuh PYL Lithium USE VP PV IHF6200 ILS6300 PLN 0x40 0x80 0xC0 3450 3520 3580 3650 mV full charge on/off restart transfer Bank Inhibit Reason Bank Valid Inhibit Count CRITICAL DELTA_V NONE unavailable 2026-12-02 2026-12-03 v3.3.0 tapering hysteresis ChargeGateState top-of-charge">
       <div class="art-head">
         <h2>5. Parameter Safety 24/7 (<code>config.h</code>) &amp; Skala Otomatis 0&ndash;4 Pack</h2>
         <div class="badges"><span class="badge cat">Audit &amp; Parameter</span><span class="badge">15S LFP Awet</span></div>
@@ -713,19 +713,25 @@
       <p>Operator melihat 99–100% di LCD, Siseli dan HA. Setelah Menu 05 diubah ke USE, indikator kembali ke “VP”. Pada uji host tiga pack dengan sel normal, SOC 99,50% dibulatkan ke 100% di <code>61H</code>, alarm <code>62H=00000000</code>, dan izin <code>63H=0xC0</code> tetap mengizinkan charge dan discharge.</p>
       <p>Pada revisi <code>8d720ef</code>, satu sel mencapai 3650 mV dapat menghasilkan <code>0x40</code> (CCL 0 A, discharge tetap diizinkan). Pada 3750 mV, bit proteksi Cell OV juga aktif. Dalam uji revisi lama <code>1eb3ccf</code>, 3750 mV menghasilkan SOC 0%, System Fault dan <code>0x00</code>. Periksa versi ESP32 dan frame di detik perpindahan. Bila izin tetap <code>0xC0</code>, komunikasi normal dan alarm kosong, periksa prioritas sumber, daya PV/beban, status bypass dan Program 12/13 di inverter.</p>
       <p>Jam transfer dan histori tersinkron masih diperlukan untuk memastikan pemicu fisik. <a href="../../ihf6200/docs/reports/ISSUE_REPORT_2026-11-27.md">Laporan uji dan data yang perlu direkam</a>.</p>
+      <h3>IHF6200 pindah otomatis ke PLN saat SOC penuh pada 2 Desember 2026</h3>
+      <p>Operator melaporkan transfer ke PLN saat gejala on/off pada baterai penuh. Activity HA menampilkan <code>CRITICAL</code> pada 11:31:54 dan 15:48:44, serta <code>DELTA_V</code> pada 12:12:56 dan 15:50:14. Pukul 17:24:46 entitas menjadi <code>Unavailable</code>, lalu pada 17:24:48 tampil <code>DELTA_V</code> dan <code>NONE</code>. Detik transfer masih harus dicocokkan dengan histori.</p>
+      <p><code>Bank Inhibit Reason</code> menyimpan alasan trip terakhir. Nilainya dapat bertahan setelah bank pulih dan muncul kembali saat availability MQTT pulih. <code>NONE</code> dapat mengikuti boot atau reset diagnostik. Gunakan histori <code>Bank Valid</code>, izin charge/discharge dan <code>Inhibit Count</code> untuk menentukan kapan arus dibatasi. Uptime dan log broker membantu menelusuri <code>Unavailable</code>.</p>
+      <p>Uji host <code>v3.2.2</code> pada tiga pack sehat dengan SOC 100% menghasilkan <code>63H=0xC0</code>. Pada simulasi <code>CRITICAL</code> dan <code>DELTA_V</code>, <code>63H=0x00</code> menutup kedua izin, <code>62H</code> membawa bit System Fault, dan <code>61H=0%</code> meski HA masih dapat menampilkan SOC mentah 100%. Cari perubahan DCL dan izin discharge tepat sebelum <code>Mains/Bypass</code>. Jika balasan PYL berhenti, periksa <code>BMS Communication Normal</code> dan uptime ESP32. <a href="../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md">Laporan 2 Desember dan hasil uji</a>.</p>
+      <p>Uji host tambahan menghasilkan <code>63H=0xC0</code> setelah retry <code>DELTA_V</code> memakai dua sampel baru dan satu sampel lama. Pada <code>2026-12-03</code> (<code>11:37&ndash;11:40 WIB</code>), bukti live HA juga memperlihatkan <code>Bank Allow Charge</code> bolak-balik <code>Off&harr;On</code> di ambang <code>3650 mV</code> disusul <code>INHIBIT: DELTA_V</code> (<code>Delta V Bank = 254 mV</code>) karena salah satu pack mencapai cut-off internal lebih dulu.</p>
+      <p><strong>Perbaikan 3-Lapis Anti-Flapping Full Charge (<code>v3.3.0</code>, <code>2026-12-03</code>, berlaku untuk <code>IHF6200</code> &amp; <code>ILS6300</code>):</strong> (1) <strong>Dynamic CCL Tapering</strong> menurunkan arus charge bertahap (<code>&ge;3450 mV &rarr; 20 A</code>, <code>&ge;3520 mV &rarr; 10 A</code>, <code>&ge;3580 mV &rarr; 5 A</code>) agar sel tidak meletup; (2) <strong>Histeresis Izin Charge (<code>ChargeGateState</code>)</strong> mengunci <code>Allow Charge = OFF</code> (<code>63H=0x40</code>, discharge tetap aktif) saat <code>&ge;3650 mV</code> hingga seluruh sel turun ke <code>&le;3450 mV</code>; (3) <strong>Top-of-Charge <code>DELTA_V</code> Guard</strong> (<code>&gt;1,0 V</code> saat <code>min_v &ge;50,5 V</code> &amp; <code>dv &le;2,5 V</code> pada 2 atau 3&ndash;4 pack) memblokir charge saja (<code>63H=0x40</code>, tetap kirim <code>SOC 100%</code> &amp; <code>DCL</code> penuh) hingga spread pulih <code>&le;0,5&times; max_delta_v</code>; (4) default <code>POLICY_CVL_MAX_V</code> diturunkan ke <strong><code>53.2 V</code></strong> (<code>3,547 V/sel</code>). Selisih di zona discharge (<code>&lt;50,5 V</code>) atau ekstrem (<code>&gt;2,5 V</code>) tetap <em>fail-closed</em> penuh. <a href="../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md">Rincian implementasi <code>v3.3.0</code></a>.</p>
       <p>Apakah <code>POLICY_DVL_MIN_V = 46.0f</code> menyebabkan auto-switch ke PLN di <code>49&ndash;50 V</code>? <strong>Tidak langsung</strong> &mdash; pada <code>52.1 V</code> atau <code>49&ndash;50 V</code>, tegangan masih di atas <code>46.0 V</code>. Auto-switch terjadi karena inverter di mode <code>PYL</code> bereaksi pada <code>SOC = 0%</code> (atau batas SOC menu inverter), bukan karena <code>DVL 46.0 V</code>.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Makro di <code>config.h</code></th><th>Nilai Default</th><th>Fungsi &amp; Pengaruh Nyata</th></tr></thead>
           <tbody>
             <tr><td><code>POLICY_USER_APPROVED</code></td><td><code>true</code></td><td>Saklar induk pengaktif izin charge/discharge; jika <code>false</code>, bank selalu <code>INHIBIT</code> (<code>0 A</code>).</td></tr>
-            <tr><td><code>POLICY_CVL_MAX_V</code></td><td><code>53.6f</code> (<code>3,573 V/sel</code>)</td><td><em>Charge Voltage Limit</em> dikirim via <code>63H</code> &mdash; sweet spot 15S LFP awet 24/7 &amp; meminimalkan stress sel.</td></tr>
+            <tr><td><code>POLICY_CVL_MAX_V</code></td><td><code>53.2f</code> (<code>3,547 V/sel</code>)</td><td><em>Charge Voltage Limit</em> dikirim via <code>63H</code> (<code>v3.3.0</code>) &mdash; penuh 100% tanpa memicu sel <em>runner</em> ke <code>3650 mV</code> (slider HA tetap mendukung <code>51,0&ndash;54,4 V</code>).</td></tr>
             <tr><td><code>POLICY_DVL_MIN_V</code></td><td><code>46.0f</code> (<code>3,067 V/sel</code>)</td><td><em>Discharge Voltage Limit</em> via <code>63H</code> (batas bawah aman 15S LFP sebelum proteksi BMS).</td></tr>
             <tr><td><code>POLICY_CCL_1PACK_A</code> / <code>DCL_1PACK_A</code></td><td><code>45.0 A</code> / <code>80.0 A</code></td><td>Plafon otomatis saat hanya 1 pack online (uji meja / darurat).</td></tr>
             <tr><td><code>POLICY_CCL_PER_PACK_A</code> / <code>DCL_PER_PACK_A</code></td><td><code>30.0 A</code> / <code>50.0 A</code></td><td>Pengali saat <code>&gt;= 2</code> pack paralel online (<code>0,30C</code> charge / <code>0,50C</code> discharge &rarr; baterai dingin &amp; awet).</td></tr>
             <tr><td><code>POLICY_CCL_BANK_MAX_A</code> / <code>DCL_BANK_MAX_A</code></td><td><code>90.0 A</code> / <code>120.0 A</code></td><td>Plafon keras level bank (mencegah DCL <code>150 A / 200 A</code> melebihi rating <code>120 A</code> <code>IHF6200</code>).</td></tr>
             <tr><td><code>POLICY_MAX_DELTA_V</code></td><td><code>1.0f</code></td><td>Selisih tegangan maks antar pack paralel. Jika dilampaui &rarr; <code>1&times;</code> retry cepat, bila tetap <code>&gt; 1 V</code> &rarr; <code>INHIBIT_DELTA_V</code>.</td></tr>
-            <tr><td><code>POLICY_FRESHNESS_MS</code></td><td><code>9000UL</code></td><td>Batas umur maksimum sampel pack. Bila lewat <code>9 detik</code> &rarr; fail-closed <code>INHIBIT_STALE</code>.</td></tr>
+            <tr><td><code>POLICY_FRESHNESS_MS</code></td><td><code>16000UL</code></td><td>Batas umur sampel pack aktif pada <code>v3.2.2</code>. Bila lewat <code>16 detik</code>, bank masuk <code>INHIBIT_STALE</code>.</td></tr>
             <tr><td><code>POLL_INTERVAL_MS</code></td><td><code>1500UL</code></td><td>Interval pembacaan baterai Shoto tiap <code>1,5 detik</code>.</td></tr>
           </tbody>
         </table>
@@ -979,14 +985,16 @@ script shoto_ils6300: !include scripts_shoto_ils6300.yaml</pre>
         <a class="kw-pill" href="#multi-inverter">Beban AC OUT, satu XY-K485, GPIO32/33</a>
         <a class="kw-pill" href="#multi-inverter">Empat UART, ESP32-S3, SC16IS750, RP2040 dan satu perangkat MQTT</a>
         <a class="kw-pill" href="#multi-inverter">WROOM-32 SC16IS752 · I²C 0x48, ISO3082DW, ISO7721D</a>
-        <a class="kw-pill" href="#policy-config"><code>POLICY_FRESHNESS_MS = 9000 ms</code></a>
+        <a class="kw-pill" href="#policy-config"><code>POLICY_FRESHNESS_MS = 16000 ms</code></a>
         <a class="kw-pill" href="#policy-config"><code>SOC 99–100%</code> PYL ke PLN, USE kembali VP</a>
+        <a class="kw-pill" href="#policy-config">IHF6200 pindah otomatis ke PLN saat SOC penuh, histori <code>CRITICAL / DELTA_V</code></a>
+        <a class="kw-pill" href="#policy-config">Umur snapshot, retry <code>DELTA_V</code> dan histeresis pemulihan izin</a>
         <a class="kw-pill" href="#multi-inverter"><code>PV / PLN / kWh</code> Dashboard dua inverter</a>
         <a class="kw-pill" href="#multi-inverter"><code>SITE_PROFILE_ILS6300</code> Setup Inverter #2</a>
         <a class="kw-pill" href="#multi-inverter">Penggantian ESP32 ILS6300 dan spare MQTT</a>
         <a class="kw-pill" href="#multi-inverter">Sketch Arduino IHF6200 dan ILS6300</a>
-        <a class="kw-pill" href="#error-04-52v-0pct"><code>INHIBIT_CRITICAL (&gt;=3750 mV) / DELTA_V / STALE</code></a>
-        <a class="kw-pill" href="#error-04-52v-0pct"><code>prot_flags (1/2/4/8/512/1024)</code> Dekoder <code>CRITICAL</code></a>
+        <a class="kw-pill" href="#error-04-52v-0pct"><code>INHIBIT_CRITICAL / DELTA_V / STALE</code></a>
+        <a class="kw-pill" href="#error-04-52v-0pct"><code>prot_flags (1/2/4/8/512/1024)</code> SD-BA430</a>
         <a class="kw-pill" href="#hardware-wiring"><code>TG0WDT_SYS_RESET</code> Boot-loop flash ESP32</a>
         <a class="kw-pill" href="#hardware-wiring"><code>UNO R3 WiFi / ESP8266</code> DIP dan dua upload</a>
         <a class="kw-pill" href="#jaringan-mikrotik"><code>VirtualBox Bridged 192.168.10.250</code></a>
