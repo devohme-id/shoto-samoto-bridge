@@ -72,7 +72,8 @@ static std::string extract_json_str_field(const std::string& json, const std::st
 int main() {
     // 1. clamp_runtime_policy tests
     {
-        RuntimePolicyOverride pol{};
+        RuntimePolicyOverride pol = default_runtime_policy();
+        assert(pol.max_charge_soc_pct == 99u);
         pol.cvl_v = 53.2f;
         pol.dvl_v = 46.0f;
         pol.ccl_max_a = 60.0f;
@@ -90,12 +91,14 @@ int main() {
         pol.ccl_max_a = 150.0f;
         pol.dcl_max_a = 200.0f;
         pol.max_delta_v = 3.0f;
+        pol.max_charge_soc_pct = 101u;
         clamp_runtime_policy(pol);
         assert(std::fabs(pol.cvl_v - 54.4f) < 0.001f);
         assert(std::fabs(pol.dvl_v - 48.0f) < 0.001f);
         assert(std::fabs(pol.ccl_max_a - 90.0f) < 0.001f);
         assert(std::fabs(pol.dcl_max_a - 120.0f) < 0.001f);
         assert(std::fabs(pol.max_delta_v - 1.5f) < 0.001f);
+        assert(pol.max_charge_soc_pct == 99u);
 
         pol.cvl_v = 40.0f;
         pol.dvl_v = 30.0f;
@@ -165,6 +168,7 @@ int main() {
             {"policy_ccl", "60"},
             {"policy_dcl", "100"},
             {"policy_max_dv", "1.2"},
+            {"policy_max_charge_soc", "99"},
             {"policy_reset", "PRESS"},
         };
         for (size_t i = 0; i < sizeof(locked_cmds) / sizeof(locked_cmds[0]); ++i) {
@@ -203,6 +207,15 @@ int main() {
         assert(parse_ha_command("policy_max_dv", "0.2", true, cmd));
         assert(cmd.type == HA_ACT_SET_MAX_DV && std::fabs(cmd.float_val - 0.5f) < 0.001f);
 
+        assert(parse_ha_command("policy_max_charge_soc", "99.0", true, cmd));
+        assert(cmd.type == HA_ACT_SET_MAX_CHARGE_SOC && cmd.u8_val == 99u);
+        assert(parse_ha_command("policy_max_charge_soc", "100", true, cmd));
+        assert(cmd.type == HA_ACT_SET_MAX_CHARGE_SOC && cmd.u8_val == 100u);
+        for (const char* bad_soc : {"0", "101", "99.5", "NaN", "Inf", "99%", ""}) {
+            assert(!parse_ha_command("policy_max_charge_soc", bad_soc, true, cmd));
+            assert(cmd.type == HA_ACT_INVALID);
+        }
+
         assert(parse_ha_command("policy_reset", "PRESS", true, cmd));
         assert(cmd.type == HA_ACT_RESET_POLICY);
 
@@ -231,12 +244,12 @@ int main() {
         // 3a. Bank state JSON
         BankExt bank{};
         bank.core.valid = true;
-        bank.core.charge = true;
+        bank.core.charge = false;
         bank.core.discharge = true;
         bank.core.soc = 84.5f;
         bank.core.capacity_ah = 200.0f;
         bank.core.bus_a = -22.5f;
-        bank.core.ccl = 60.0f;
+        bank.core.ccl = 0.0f;
         bank.core.dcl = 100.0f;
         bank.core.cvl = 53.6f;
         bank.core.dvl = 46.0f;
@@ -244,6 +257,8 @@ int main() {
         bank.pack_count = 2;
         bank.bus_v = 52.84f;
         bank.raw_soc = 84.5f;
+        bank.max_pack_soc = 99.0f;
+        bank.soc_charge_held = true;
         bank.raw_bus_a = -22.5f;
         bank.rem_cap_ah = 169.0f;
         bank.soh = 99.5f;
@@ -261,7 +276,7 @@ int main() {
         bank.prot_flags = 0x0000;
         bank.fault_flags = 0x00;
 
-        RuntimePolicyOverride pol{};
+        RuntimePolicyOverride pol = default_runtime_policy();
         pol.cvl_v = 53.6f;
         pol.dvl_v = 46.0f;
         pol.ccl_max_a = 90.0f;
@@ -274,6 +289,9 @@ int main() {
         assert(validate_json_object(buf, n));
         std::string bjson(buf, n);
         assert(bjson.find("\"soc\":84.5") != std::string::npos);
+        assert(bjson.find("\"max_pack_soc\":99.00") != std::string::npos);
+        assert(bjson.find("\"soc_charge_held\":true") != std::string::npos);
+        assert(bjson.find("\"pol_soc_max\":99") != std::string::npos);
         assert(bjson.find("\"bridge_mode\":\"ACTIVE\"") != std::string::npos);
         assert(bjson.find("\"inh\":\"NONE\"") != std::string::npos);
 
@@ -294,6 +312,8 @@ int main() {
         assert(zjson.find("\"packs\":0") != std::string::npos);
         assert(zjson.find("\"v\":null") != std::string::npos);
         assert(zjson.find("\"soc\":null") != std::string::npos);
+        assert(zjson.find("\"max_pack_soc\":null") != std::string::npos);
+        assert(zjson.find("\"soc_charge_held\":null") != std::string::npos);
         assert(zjson.find("\"i\":null") != std::string::npos);
         assert(zjson.find("\"p\":null") != std::string::npos);
         assert(zjson.find("\"ccl\":0.0") != std::string::npos);
@@ -519,6 +539,7 @@ int main() {
         bool saw_p1_cell01 = false, saw_p4_cell15 = false;
         bool saw_p1_temp5 = false, saw_p4_eep_valid = false;
         bool saw_p2_dv_attrs = false;
+        bool saw_soc_limit = false;
 
         char topic[256];
         char payload[HA_MQTT_MAX_PAYLOAD + 64];
@@ -556,6 +577,7 @@ int main() {
             assert(pstr.find("\"sw_version\":\"3.1.0-ha\"") != std::string::npos);
 
             if (uid == "shoto_ils6300_bank_voltage" || uid == "shoto_ils6300_bank_soc" ||
+                uid == "shoto_ils6300_bank_max_pack_soc" ||
                 uid == "shoto_ils6300_pack1_voltage" || uid == "shoto_ils6300_pack1_temp_5") {
                 assert(pstr.find("is number else none") != std::string::npos);
             }
@@ -570,8 +592,16 @@ int main() {
                 saw_p2_dv_attrs = true;
                 assert(pstr.find("\"json_attributes_topic\":\"shoto_bridge/ils6300/pack2/cells\"") != std::string::npos);
             }
+            if (uid == "shoto_ils6300_num_policy_max_charge_soc") {
+                saw_soc_limit = true;
+                assert(deid == "number.shoto_ils6300_num_policy_max_charge_soc");
+                assert(extract_json_str_field(pstr, "state_topic") == "shoto_bridge/ils6300/bank");
+                assert(extract_json_str_field(pstr, "command_topic") == "shoto_bridge/ils6300/cmd/policy_max_charge_soc");
+                assert(pstr.find("\"min\":1,\"max\":100,\"step\":1") != std::string::npos);
+            }
         }
         assert(saw_p1_cell01 && saw_p4_cell15 && saw_p1_temp5 && saw_p4_eep_valid && saw_p2_dv_attrs);
+        assert(saw_soc_limit);
         assert(!build_ha_discovery_payload(
             total, max_packs,
             "shoto_ils6300", "PLTS Samoto ILS6300", "shoto_bridge/ils6300", "3.1.0-ha",

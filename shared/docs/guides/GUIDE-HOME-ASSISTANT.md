@@ -176,10 +176,10 @@ Gunakan opsi ini **hanya jika** Mini PC sudah menjalankan Ubuntu/Debian untuk ap
 | IHF6200 | [shoto_samoto_bridge_ihf6200.ino](../../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_ihf6200_esp32` | `shoto_bridge/ihf6200` |
 | ILS6300 | [shoto_samoto_bridge_ils6300.ino](../../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_ils6300_esp32` | `shoto_bridge/ils6300` |
 
-Kedua folder sketch memakai symlink ke sumber bersama. Gunakan struktur folder repositori pada filesystem yang mendukung symlink. Biarkan baris `#define SITE_PROFILE_ILS6300` di [config.h](../../firmware/shoto_samoto_bridge/config.h) dalam keadaan dikomentari. Sketch ILS6300 mengaktifkannya sendiri. Jika baris pernah diaktifkan manual, kompilasi sketch IHF6200 akan berhenti agar board IHF6200 tidak ter-flash sebagai ILS6300.
+Kedua file `.ino` memilih profilnya sendiri dan mengambil versi firmware yang sama lewat symlink `bridge_source.hpp` ke sumber bersama. Buka sketch di folder modelnya dengan struktur repositori utuh. Build menolak kombinasi dua profil. Setelah setiap perubahan bridge, kompilasi kedua sketch dan cocokkan profil serta topik MQTT sebelum flash.
 
 > [!IMPORTANT]
-> Kedua profil memakai broker dan kredensial yang sama. Profil membedakan Client ID, topik MQTT, hostname OTA, serta 212 entitas Home Assistant per inverter. Jalankan satu bridge online per profil.
+> Kedua profil memakai broker dan kredensial yang sama. Profil membedakan Client ID, topik MQTT, hostname OTA, serta 215 entitas Home Assistant per inverter pada `v3.4.0`. Jalankan satu bridge online per profil.
 >
 > **Catatan Setup Inverter #2 (`ILS6300` + 2 Pack Shoto BMS):**
 > - Dengan `DYNAMIC_PACK_DISCOVERY = true`, bridge otomatis mendeteksi **2 pack online (`200 Ah`)** dan mengirim limit aman `CVL = 53.6 V`, `DVL = 46.0 V`, `CCL = 60.0 A` (`30 A/pack`), `DCL = 100.0 A` (`50 A/pack`), serta otomatis naik jika kelak ditambah ke 3–4 pack.
@@ -201,6 +201,8 @@ Kedua folder sketch memakai symlink ke sumber bersama. Gunakan struktur folder r
   *(Untuk board Waveshare ESP32-S3, ganti `diy_esp32_wroom32` menjadi `waveshare_esp32s3` atau `waveshare_esp32s3_ils6300`.)*
 
 ### 4. Verifikasi di Serial Monitor dan broker
+
+Pada Serial Monitor 115200 baud, cocokkan banner versi dan log `Inverter=IHF6200` dengan `PollPacks=3`, atau `Inverter=ILS6300` dengan `PollPacks=2` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif setelah pengaturan NVS dibaca. Nilai bawaannya `99%` pada kedua profil.
 
 Pada Serial Monitor 115200 baud, baris `[HA MQTT] Connected to 192.168.10.250:1883` menunjukkan broker menerima koneksi. Untuk memastikan perangkat kedua terdaftar, buka **Settings → Devices & services → MQTT → Configure → Listen to a topic** di Home Assistant dan periksa:
 
@@ -413,8 +415,20 @@ Jika perlu mempertahankan board serta pin bridge WROOM-32, dua SC16IS750 memberi
 | **Kritis (Guarded)** | **Bridge Mode (`ACTIVE` / `MONITOR_ONLY`)** | **YA** | Memindahkan ESP32 antara mode aktif membalas inverter vs mode intip pasif *(perhatian: pindah ke `MONITOR_ONLY` akan memutus komunikasi BMS ke inverter)*. |
 | **Kritis (Guarded)** | **Dynamic Pack Discovery (`ON`/`OFF`)** | **YA** | Mengaktifkan/mematikan deteksi hot-plug baterai paralel otomatis. |
 | **Policy Safety** | **Slider `CVL` (`51.0–54.4 V`), `DVL` (`44.0–48.0 V`), `CCL` (`10–90 A`), `DCL` (`10–120 A`), `Max ΔV` (`0.5–1.5 V`)** | **YA** | Mengatur batas arus/tegangan yang dikirim ke inverter melalui frame `63H` dan otomatis tersimpan di NVS ESP32. Tetap dibatasi keras agar aman untuk LFP 15S. |
-| **Policy Safety** | **Reset Policy Safe Defaults (Button)** | **YA** | Mengembalikan batas `63H` ke standar awet 24/7 (`CVL=53.6V`, `DVL=46.0V`, `CCL=30A/pack max 90A`, `DCL=50A/pack max 120A`). |
+| **Policy Safety** | **Batas Pengisian (SOC)** | **YA** | Menerima persen bulat `1–100`. Bawaan `99%`. Nilai `100%` menonaktifkan pembatas SOC. |
+| **Policy Safety** | **Reset Policy Safe Defaults (Button)** | **YA** | Mengembalikan batas ke nilai bawaan, termasuk `CVL=53.2 V`, `DVL=46.0 V` dan batas pengisian `99%`. |
 | **Sistem** | **Restart ESP32 Bridge (Button)** | **YA** | Me-reboot ESP32 dari jarak jauh *(komunikasi RS485 ke inverter jeda ±3 detik saat boot)*. |
+
+### Batas Pengisian (SOC) untuk IHF6200 dan ILS6300
+
+Kedua profil bridge `v3.4.0` memakai ambang awal **99%** pada ESP32 yang belum menyimpan batas SOC. Bridge membandingkan ambang dengan **SOC tertinggi dari pack online di bank valid**. Bank SOC tetap menampilkan rata-rata berbobot kapasitas, sehingga bisa terbaca di bawah 99% saat satu pack sudah mencapai batas.
+
+- **Overview & Power Flow** menampilkan **Batas Pengisian (SOC)**, **SOC Pack Tertinggi** dan **Pengisian Dijeda oleh Batas SOC** dalam kartu **Status Bank & Limit 63H Inverter**.
+- **Action Center & Diagnostics** menyediakan kolom **Batas Pengisian (SOC)** setelah **Maintenance Unlock** aktif. ESP32 mengonfirmasi perubahan setelah menyimpan nilai di NVS masing-masing bridge. Setelan berlaku mulai snapshot bank berikutnya dan tetap tersimpan saat ESP32 restart atau HA offline. [Dokumentasi MQTT Number](https://www.home-assistant.io/integrations/number.mqtt/)
+- Saat SOC tertinggi mencapai 99%, bridge menutup izin charge dan mengirim `CCL = 0 A`. Jika discharge diizinkan oleh proteksi, byte izin `63H` menjadi `0x40`. SOC asli dan alarm proteksi tetap dikirim. Selama ESP32 berjalan, jeda bertahan sampai SOC tertinggi mencapai `<= 97%`. Pada ambang lain, batas pulih dua poin persentase di bawah ambang, dengan minimum 0%. Sesudah reboot atau perubahan ambang, bridge mengevaluasi status jeda dari sampel bank valid pertama.
+- Jika prosedur perawatan memerlukan pengisian penuh untuk balancing atau kalibrasi SOC, setelan `100%` menonaktifkan batas SOC dan proteksi 15S LFP tetap berlaku. Ambang berbasis pembacaan SOC pack, sehingga waktu respons mengikuti siklus polling dan perubahan SOC yang dilaporkan BMS.
+
+Setelah memasang firmware sesuai profil, impor ulang YAML kedua dashboard melalui **Raw configuration editor**. Saat uji fisik di masing-masing inverter, cocokkan `Bank Valid = ON`, `CCL = 0 A`, status jeda SOC, DCL, izin discharge dan `TX 63H`. Ukur arus charge aktual, periksa komunikasi BMS dan amati sumber keluaran inverter saat memasuki jeda 99% dan pulih di 97%. Log Serial `[CHG-GATE]` mencatat transisi. Pengujian host sudah mencakup bank 1–4 pack. Respons unit fisik masih perlu diverifikasi.
 
 ---
 

@@ -10,7 +10,7 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 | **Menu Inverter** | `Menu 05 = PYL` | Mengunci polling Pylontech V3.5 `63H → 61H → 62H` (`err=0`) |
 | **Limit 24/7 (`63H`)** | `CVL 53.6 V`, `DVL 46.0 V`, `CCL 90 A`, `DCL 120 A` | `DCL` di-cap di `120 A` sesuai rating `IHF6200` |
 | **Input PV MPPT** | Maks **`500 V DC`** (Vmp optimal `300–400 V DC`) | **Peringatan:** `PZEM-017` hanya berating maks **`300 V DC`**! |
-| **MQTT Bridge** | Client `shoto_ihf6200_esp32`, prefix `shoto_bridge/ihf6200` | `212` entitas MQTT Discovery |
+| **MQTT Bridge** | Client `shoto_ihf6200_esp32`, prefix `shoto_bridge/ihf6200` | `215` entitas MQTT Discovery pada `v3.4.0` |
 | **MQTT Monitor Energi** | Client `samoto-energy-ihf6200`, prefix `samoto_energy/ihf6200` | `grid` (PLN), `pv` (PV), `load` (cadangan ditunda) |
 
 ## 2. Komisioning ESP32 A (Bridge)
@@ -18,7 +18,7 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 1. Rakit sesuai [ihf6200-bridge.svg](diagrams/ihf6200-bridge.svg) (Samoto Pin 2=`A+`, Pin 1=`B−`; Shoto Pin 1=`A+`, Pin 2=`B−`).
 2. Pastikan `shared/firmware/shoto_samoto_bridge/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
 3. Buka [shoto_samoto_bridge_ihf6200.ino](../firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload.
-4. Uji via Serial Monitor `115200 baud`: ketik `status`, `diag`, `packs`, `cells`, `params all`. Pastikan `PYL_FULL` & `3/4 packs ONLINE`.
+4. Di Serial Monitor `115200 baud`, cocokkan versi `v3.4.0`, profil `Inverter=IHF6200`, serta nilai `PollPacks=3` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `params all`. Pastikan `PYL_FULL` & `3/4 packs ONLINE`.
 
 ## 3. Komisioning ESP32 B (Monitor Energi PV + PLN)
 

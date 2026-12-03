@@ -1,3 +1,4 @@
+// Sketch ILS6300. bridge_source.hpp menunjuk ke kode bridge bersama.
 #ifndef SITE_PROFILE_ILS6300
 #define SITE_PROFILE_ILS6300
 #endif

@@ -6,8 +6,10 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `IHF6200`** (`3-Pack 
 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
-| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`212` entitas HA) |
+| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`215` entitas HA pada `v3.4.0`) |
 | **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,pv}` |
+
+Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=IHF6200`, `PollPacks=3` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 
 > Kredensial lokal bridge memakai `secrets.h` di [shared/firmware/shoto_samoto_bridge/](../shared/firmware/shoto_samoto_bridge/) melalui symlink. Konfigurasi lokal monitor energi disimpan di `firmware/samoto_energy_monitor_ihf6200/energy_local.h` (di luar Git).
 

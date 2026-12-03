@@ -1236,6 +1236,81 @@ int main() {
         toc2[0].core.bus_v = 49.50f; // min_v < 50.5V, dv = 3.70V
         assert(classify_bank_inhibit(toc2, 2u, 11000u, pol2) == INHIBIT_DELTA_V);
         assert(!aggregate_bank(toc2, 2u, 11000u, pol2, b));
+
+        // 14e. A high-SOC pack stops charging without losing discharge or falsifying SOC.
+        for (size_t count = 1u; count <= 4u; ++count) {
+            PackState packs[4]{};
+            for (size_t i = 0u; i < count; ++i) {
+                packs[i] = make_full_pack(static_cast<uint8_t>(i + 1u), 50.8f, 3400u);
+                packs[i].core.soc = 96.0f;
+            }
+            DynamicLimits limits{};
+            limits.ccl_max_a = 90.0f;
+            limits.dcl_max_a = 120.0f;
+            Policy charge_policy = pol;
+            compute_dynamic_caps(count, limits, charge_policy.charge_cap, charge_policy.discharge_cap);
+            ChargeGateState voltage_gate{};
+            ChargeSocGateState soc_gate{};
+            const auto sample = [&](float highest_soc, uint8_t limit_pct) {
+                packs[count - 1u].core.soc = highest_soc;
+                assert(aggregate_bank(packs, count, 11000u, charge_policy, b));
+                apply_bank_charge_control(b, packs, count, charge_policy, voltage_gate);
+                apply_charge_soc_limit(b, limit_pct, soc_gate);
+            };
+
+            const uint8_t limit = CHARGE_SOC_LIMIT_DEFAULT_PCT;
+            sample(98.99f, limit);
+            assert(b.core.charge && !b.soc_charge_held);
+
+            sample(99.0f, limit);
+            assert(b.max_pack_soc == 99.0f);
+            assert(count == 1u || b.core.soc < 99.0f);
+            assert(b.core.valid && b.soc_charge_held && !b.core.charge && b.core.discharge);
+            assert(b.core.ccl == 0.0f && b.core.dcl == charge_policy.discharge_cap);
+            assert(classify_bank_inhibit(packs, count, 11000u, charge_policy) == INHIBIT_NONE);
+
+            char expected_limits[19];
+            std::snprintf(expected_limits, sizeof(expected_limits), "CFD0B3B00000%04X40",
+                          static_cast<unsigned>(b.core.dcl * 10.0f));
+            n63 = handle_pylontech_request("~200246630000FDA9\r", 18, b, out63, sizeof(out63));
+            assert(n63 > 18 && verify_ydt_checksum(out63, n63));
+            assert(std::strstr(out63, expected_limits) != nullptr);
+
+            BankExt unheld{};
+            assert(aggregate_bank(packs, count, 11000u, charge_policy, unheld));
+            for (const char* request : {"~200246610000FDAB\r", "~200246620000FDAA\r"}) {
+                char baseline[128], held[128];
+                const size_t n = handle_pylontech_request(request, 18, unheld, baseline, sizeof(baseline));
+                assert(n > 18 && handle_pylontech_request(request, 18, b, held, sizeof(held)) == n);
+                assert(std::memcmp(baseline, held, n) == 0);
+            }
+
+            sample(97.01f, limit);
+            assert(b.soc_charge_held && !b.core.charge);
+
+            // Invalid or missing samples leave the SOC hold pending and preserve fail-closed output.
+            assert(!aggregate_bank(packs, count, 27000u, charge_policy, b));
+            apply_charge_soc_limit(b, limit, soc_gate);
+            assert(soc_gate.held && !b.core.valid && b.core.ccl == 0.0f && b.core.dcl == 0.0f);
+            assert(!aggregate_bank(packs, 0u, 27000u, charge_policy, b));
+            apply_charge_soc_limit(b, limit, soc_gate);
+            assert(soc_gate.held && handle_pylontech_request("~200246630000FDA9\r", 18, b, out63, sizeof(out63)) == 0);
+            sample(98.0f, limit);
+            assert(b.soc_charge_held && !b.core.charge);
+            sample(97.0f, limit);
+            assert(!b.soc_charge_held && b.core.charge && b.core.ccl == charge_policy.charge_cap);
+
+            sample(100.0f, limit);
+            assert(b.soc_charge_held && !b.core.charge);
+            sample(100.0f, CHARGE_SOC_LIMIT_DISABLED_PCT);
+            assert(!b.soc_charge_held && b.core.charge);
+
+            packs[0].core.allow_discharge = false;
+            packs[0].ext.max_cell_mv = CELL_OV_CUTOFF_MV;
+            sample(96.0f, CHARGE_SOC_LIMIT_DISABLED_PCT);
+            assert(!b.soc_charge_held && !b.core.charge && !b.core.discharge);
+            assert(b.core.ccl == 0.0f && b.core.dcl == 0.0f);
+        }
     }
 
     std::cout << "ALL 14 C++17 bridge protocol & safety suites PASS\n";

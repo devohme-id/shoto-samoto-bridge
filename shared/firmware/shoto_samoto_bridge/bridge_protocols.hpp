@@ -100,6 +100,8 @@ struct BankExt {
     uint8_t pack_count = 0;
     float bus_v = 0.0f;
     float raw_soc = 0.0f;
+    float max_pack_soc = 0.0f;
+    bool soc_charge_held = false;
     float raw_bus_a = 0.0f;
     float rem_cap_ah = 0.0f;
     float soh = 0.0f;
@@ -995,10 +997,19 @@ static constexpr uint16_t CELL_OV_CUTOFF_MV     = 3650u;
 static constexpr uint16_t CELL_OV_RECOVER_MV    = 3450u;
 static constexpr float    TOPOFCHG_MIN_V        = 50.5f;
 static constexpr float    TOPOFCHG_MAX_DELTA_V  = 2.5f;
+static constexpr uint8_t CHARGE_SOC_LIMIT_MIN_PCT = 1u;
+static constexpr uint8_t CHARGE_SOC_LIMIT_DEFAULT_PCT = 99u;
+static constexpr uint8_t CHARGE_SOC_LIMIT_DISABLED_PCT = 100u;
+static constexpr float CHARGE_SOC_RESUME_GAP_PCT = 2.0f;
 
 struct ChargeGateState {
     bool ov_charge_latched = false;
     bool dv_charge_latched = false;
+};
+
+struct ChargeSocGateState {
+    uint8_t limit_pct = 0u;
+    bool held = false;
 };
 
 inline bool is_top_of_charge_delta_v(float min_v, float max_v, float max_delta_v) {
@@ -1086,6 +1097,7 @@ inline bool aggregate_bank(
         b.pack_count = 1;
         b.bus_v = p.core.bus_v;
         b.raw_soc = p.core.soc;
+        b.max_pack_soc = p.core.soc;
         b.raw_bus_a = p.core.bus_a;
         b.rem_cap_ah = p.ext.rem_cap_ah;
         b.soh = p.ext.soh;
@@ -1160,6 +1172,7 @@ inline bool aggregate_bank(
         b.raw_soc = (cap_sum > 0.0f)
             ? ((packs[0].core.soc * packs[0].core.capacity_ah + packs[1].core.soc * packs[1].core.capacity_ah) / cap_sum)
             : 0.5f * (packs[0].core.soc + packs[1].core.soc);
+        b.max_pack_soc = std::max(packs[0].core.soc, packs[1].core.soc);
         b.raw_bus_a = packs[0].core.bus_a + packs[1].core.bus_a;
         b.rem_cap_ah = packs[0].ext.rem_cap_ah + packs[1].ext.rem_cap_ah;
         b.soh = std::min(packs[0].ext.soh, packs[1].ext.soh);
@@ -1219,6 +1232,7 @@ inline bool aggregate_bank(
         sum_v += p.core.bus_v;
         cap_sum += p.core.capacity_ah;
         weighted_soc_sum += p.core.soc * p.core.capacity_ah;
+        b.max_pack_soc = std::max(b.max_pack_soc, p.core.soc);
         sum_i += p.core.bus_a;
         sum_rem += p.ext.rem_cap_ah;
         min_soh = std::min(min_soh, p.ext.soh);
@@ -1341,6 +1355,28 @@ inline void apply_bank_charge_control(
     if (b.core.charge && b.core.ccl > 0.0f) {
         b.core.ccl = compute_tapered_ccl(b.core.ccl, max_cell_all, n);
         b.core.charge = (b.core.ccl > 0.0f);
+    }
+}
+
+inline void apply_charge_soc_limit(BankExt& bank, uint8_t limit_pct, ChargeSocGateState& state) {
+    if (state.limit_pct != limit_pct) {
+        state.limit_pct = limit_pct;
+        state.held = false;
+    }
+
+    // Only a valid bank can advance or release the SOC hold.
+    if (!bank.core.valid || limit_pct == CHARGE_SOC_LIMIT_DISABLED_PCT) return;
+
+    const float resume_pct = std::max(0.0f, limit_pct - CHARGE_SOC_RESUME_GAP_PCT);
+    if (bank.max_pack_soc >= limit_pct) {
+        state.held = true;
+    } else if (bank.max_pack_soc <= resume_pct) {
+        state.held = false;
+    }
+    bank.soc_charge_held = state.held;
+    if (state.held) {
+        bank.core.ccl = 0.0f;
+        bank.core.charge = false;
     }
 }
 

@@ -9,7 +9,7 @@ Panduan khusus untuk instalasi **Samoto `ILS6300`** (`2-Pack Shoto SD-BA430`, to
 | **Baterai & Cascade** | `2× Shoto SD-BA430` (`200 Ah`) | `#1 RS485A ← XY-K485 #1`, `#1B→#2A`, Endloop `120 Ω` di `#2 RS485B` |
 | **Limit 24/7 (`63H`)** | `CVL 53.6 V`, `DVL 46.0 V`, `CCL 60 A`, `DCL 100 A` | `30 A` charge / `50 A` discharge per pack |
 | **Input PV MPPT** | Maks **`245 V DC`** | Di bawah batas `300 V DC` `PZEM-017` (tetap wajib hitung `Voc` dingin string) |
-| **MQTT Bridge** | Client `shoto_ils6300_esp32`, prefix `shoto_bridge/ils6300` | `212` entitas MQTT Discovery |
+| **MQTT Bridge** | Client `shoto_ils6300_esp32`, prefix `shoto_bridge/ils6300` | `215` entitas MQTT Discovery pada `v3.4.0` |
 | **MQTT Monitor Energi** | Client `samoto-energy-ils6300`, prefix `samoto_energy/ils6300` | `grid` (PLN), `pv` (PV), `load` (cadangan ditunda) |
 
 ## 2. Komisioning ESP32 A (Bridge)
@@ -17,7 +17,7 @@ Panduan khusus untuk instalasi **Samoto `ILS6300`** (`2-Pack Shoto SD-BA430`, to
 1. Rakit sesuai [ils6300-bridge.svg](diagrams/ils6300-bridge.svg).
 2. Pastikan `shared/firmware/shoto_samoto_bridge/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
 3. Buka [shoto_samoto_bridge_ils6300.ino](../firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload. **Jangan jalankan dua ESP32 dengan profil `ils6300` bersamaan di broker.**
-4. Uji via Serial Monitor `115200 baud`: ketik `status`, `diag`, `packs`, `cells`, `raw`.
+4. Di Serial Monitor `115200 baud`, cocokkan versi `v3.4.0`, profil `Inverter=ILS6300`, serta nilai `PollPacks=2` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `raw`.
 
 ## 3. Komisioning ESP32 B (Monitor Energi PV + PLN)
 

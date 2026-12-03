@@ -76,6 +76,15 @@ views:
             name: Mode Inverter
           - entity: sensor.shoto_ils6300_diag_proto
             name: Protokol Shoto
+          - type: simple-entity
+            entity: number.shoto_ils6300_num_policy_max_charge_soc
+            name: Batas Pengisian (SOC)
+            tap_action:
+              action: none
+          - entity: sensor.shoto_ils6300_bank_max_pack_soc
+            name: SOC Pack Tertinggi
+          - entity: binary_sensor.shoto_ils6300_bank_soc_charge_held
+            name: Pengisian Dijeda oleh Batas SOC
           - entity: binary_sensor.shoto_ils6300_bank_allow_charge
             name: Izin Charge (63H)
           - entity: binary_sensor.shoto_ils6300_bank_allow_discharge
@@ -879,7 +888,7 @@ views:
               type: markdown
               title: "Kontrol Kritis Terkunci"
               content: |
-                > **KONTROL KRITIS TERKUNCI** — Aktifkan **Maintenance Unlock** (`ON`) di atas untuk membuka pengaturan **Bridge Mode**, **Dynamic Pack Discovery**, **Policy CVL/DVL/CCL/DCL/MaxΔV**, **Reset Policy**, dan **Restart ESP32** (terkunci otomatis dalam 5 menit).
+                > **KONTROL KRITIS TERKUNCI** — Aktifkan **Maintenance Unlock** (`ON`) di atas untuk membuka pengaturan **Batas Pengisian (SOC)**, **Bridge Mode**, **Dynamic Pack Discovery**, **Policy CVL/DVL/CCL/DCL/MaxΔV**, **Reset Policy**, dan **Restart ESP32** (terkunci otomatis dalam 5 menit).
 
           - type: conditional
             conditions:
@@ -893,6 +902,8 @@ views:
                   content: |
                     > **MAINTENANCE UNLOCK AKTIF** ({{ states('sensor.shoto_ils6300_maint_unlock_rem_s') | int(0) }} detik tersisa). Kontrol kritis kini terbuka dan akan terkunci otomatis saat timer habis.
 
+                    Batas SOC mengikuti pack online dengan SOC tertinggi. Pada setelan **99%**, pengisian dijeda di **99%** dan bisa dilanjutkan di **97%** jika proteksi mengizinkan. Pilih **100%** untuk menonaktifkan batas SOC.
+
                 - type: entities
                   title: "Kontrol Kritis [Wajib Maintenance Unlock]"
                   show_header_toggle: false
@@ -901,6 +912,8 @@ views:
                       name: "Mode Bridge Inverter [Wajib Maintenance Unlock]"
                     - entity: switch.shoto_ils6300_sw_dyn_discovery
                       name: "Dynamic Pack Discovery [Wajib Maintenance Unlock]"
+                    - entity: number.shoto_ils6300_num_policy_max_charge_soc
+                      name: Batas Pengisian (SOC)
                     - entity: number.shoto_ils6300_num_policy_cvl
                       name: "Policy CVL Max (51.0-54.4 V) [Wajib Maintenance Unlock]"
                     - entity: number.shoto_ils6300_num_policy_dvl

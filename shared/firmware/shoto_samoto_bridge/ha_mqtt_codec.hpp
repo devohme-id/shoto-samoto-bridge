@@ -46,6 +46,7 @@ struct RuntimePolicyOverride {
     float ccl_max_a;
     float dcl_max_a;
     float max_delta_v;
+    uint8_t max_charge_soc_pct;
     bool modified;
 };
 
@@ -56,6 +57,7 @@ inline RuntimePolicyOverride default_runtime_policy() {
     p.ccl_max_a = HA_POLICY_CCL_DEFAULT_A;
     p.dcl_max_a = HA_POLICY_DCL_DEFAULT_A;
     p.max_delta_v = HA_POLICY_MAX_DV_DEFAULT_V;
+    p.max_charge_soc_pct = CHARGE_SOC_LIMIT_DEFAULT_PCT;
     p.modified = false;
     return p;
 }
@@ -78,6 +80,7 @@ enum HaActionType : uint8_t {
     HA_ACT_SET_CCL,
     HA_ACT_SET_DCL,
     HA_ACT_SET_MAX_DV,
+    HA_ACT_SET_MAX_CHARGE_SOC,
     HA_ACT_RESET_POLICY
 };
 
@@ -346,6 +349,10 @@ inline void clamp_runtime_policy(RuntimePolicyOverride& pol) {
     pol.ccl_max_a = ha_detail::clamp_finite(pol.ccl_max_a, HA_POLICY_CCL_MIN_A, HA_POLICY_CCL_MAX_A, HA_POLICY_CCL_DEFAULT_A);
     pol.dcl_max_a = ha_detail::clamp_finite(pol.dcl_max_a, HA_POLICY_DCL_MIN_A, HA_POLICY_DCL_MAX_A, HA_POLICY_DCL_DEFAULT_A);
     pol.max_delta_v = ha_detail::clamp_finite(pol.max_delta_v, HA_POLICY_MAX_DV_MIN_V, HA_POLICY_MAX_DV_MAX_V, HA_POLICY_MAX_DV_DEFAULT_V);
+    if (pol.max_charge_soc_pct < CHARGE_SOC_LIMIT_MIN_PCT ||
+        pol.max_charge_soc_pct > CHARGE_SOC_LIMIT_DISABLED_PCT) {
+        pol.max_charge_soc_pct = CHARGE_SOC_LIMIT_DEFAULT_PCT;
+    }
     if (!(pol.cvl_v > pol.dvl_v)) {
         pol.cvl_v = HA_POLICY_CVL_DEFAULT_V;
         pol.dvl_v = HA_POLICY_DVL_DEFAULT_V;
@@ -441,6 +448,15 @@ inline bool parse_ha_command(
             out.type = HA_ACT_INVALID;
             return false;
         }
+    } else if (std::strcmp(suffix, "policy_max_charge_soc") == 0) {
+        float val = 0.0f;
+        if (!ha_detail::parse_finite_float(ps, plen, val) || val != std::trunc(val) ||
+            val < CHARGE_SOC_LIMIT_MIN_PCT || val > CHARGE_SOC_LIMIT_DISABLED_PCT) {
+            out.type = HA_ACT_INVALID;
+            return false;
+        }
+        cand.type = HA_ACT_SET_MAX_CHARGE_SOC;
+        cand.u8_val = static_cast<uint8_t>(val);
     } else {
         struct NumRule {
             const char* name;
@@ -525,6 +541,13 @@ inline size_t build_bank_state_json(
     w.kv_f1("dcl", bank.core.dcl);
     w.kv_bool("chg", bank.core.charge);
     w.kv_bool("dis", bank.core.discharge);
+    if (bank.core.valid) {
+        w.kv_f2("max_pack_soc", bank.max_pack_soc);
+        w.kv_bool("soc_charge_held", bank.soc_charge_held);
+    } else {
+        w.kv_null("max_pack_soc");
+        w.kv_null("soc_charge_held");
+    }
     if (bank.has_telemetry) {
         w.kv_f1("t_min", bank.min_temp_c);
         w.kv_f1("t_max", bank.max_temp_c);
@@ -562,6 +585,7 @@ inline size_t build_bank_state_json(
     w.kv_f1("pol_ccl", pol.ccl_max_a);
     w.kv_f1("pol_dcl", pol.dcl_max_a);
     w.kv_f2("pol_dv", pol.max_delta_v);
+    w.kv_u32("pol_soc_max", pol.max_charge_soc_pct);
     w.kv_bool("pol_mod", pol.modified);
     return w.finish();
 }
@@ -826,6 +850,7 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
     // Bank live telemetry
     {HA_DISC_SENSOR,        "bank_soc",            "Bank SOC",            "bank", "{{ value_json.soc if value_json.soc is number else none }}",          "%",      "battery",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_raw_soc",        "Bank Raw SOC",        "bank", "{{ value_json.raw_soc if value_json.raw_soc is number else none }}",  "%",      "battery",     "measurement",      "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SENSOR,        "bank_max_pack_soc",   "Highest Pack SOC",    "bank", "{{ value_json.max_pack_soc if value_json.max_pack_soc is number else none }}", "%", "battery", "measurement", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_voltage",        "Bank Voltage",        "bank", "{{ value_json.v if value_json.v is number else none }}",              "V",      "voltage",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_current",        "Bank Current",        "bank", "{{ value_json.i if value_json.i is number else none }}",              "A",      "current",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_power",          "Bank Power",          "bank", "{{ value_json.p if value_json.p is number else none }}",              "W",      "power",       "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
@@ -841,6 +866,7 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
     {HA_DISC_SENSOR,        "bank_dcl",            "Bank DCL",            "bank", "{{ value_json.dcl }}",        "A",      "current",     "measurement",      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BINARY_SENSOR, "bank_allow_charge",   "Bank Allow Charge",   "bank", "{{ 'ON' if value_json.chg else 'OFF' }}", nullptr, nullptr, nullptr,      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BINARY_SENSOR, "bank_allow_discharge","Bank Allow Discharge","bank", "{{ 'ON' if value_json.dis else 'OFF' }}", nullptr, nullptr, nullptr,      nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_BINARY_SENSOR, "bank_soc_charge_held", "SOC Charge Hold",     "bank", "{{ ('ON' if value_json.soc_charge_held else 'OFF') if value_json.soc_charge_held is boolean else 'None' }}", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_temp_min",       "Bank Temp Min",       "bank", "{{ value_json.t_min if value_json.t_min is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_temp_max",       "Bank Temp Max",       "bank", "{{ value_json.t_max if value_json.t_max is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_SENSOR,        "bank_temp_avg",       "Bank Temp Avg",       "bank", "{{ value_json.t_avg if value_json.t_avg is number else none }}",      "\xC2\xB0""C", "temperature", "measurement", nullptr,      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false},
@@ -892,6 +918,7 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
     {HA_DISC_NUMBER, "num_policy_ccl",     "Policy CCL Cap",         "bank", "{{ value_json.pol_ccl }}",     "A",     "current", nullptr, "config", "policy_ccl",    nullptr, nullptr, "10.0", "90.0", "1.0",  false},
     {HA_DISC_NUMBER, "num_policy_dcl",     "Policy DCL Cap",         "bank", "{{ value_json.pol_dcl }}",     "A",     "current", nullptr, "config", "policy_dcl",    nullptr, nullptr, "10.0", "120.0","1.0",  false},
     {HA_DISC_NUMBER, "num_policy_max_dv",  "Policy Max Delta V",     "bank", "{{ value_json.pol_dv }}",      "V",     "voltage", nullptr, "config", "policy_max_dv", nullptr, nullptr, "0.5",  "1.5",  "0.05", false},
+    {HA_DISC_NUMBER, "num_policy_max_charge_soc", "Max Charge SOC", "bank", "{{ value_json.pol_soc_max }}", "%", nullptr, nullptr, "config", "policy_max_charge_soc", nullptr, nullptr, "1", "100", "1", false},
     {HA_DISC_BUTTON, "btn_policy_reset",   "Reset Policy Defaults",  nullptr, nullptr, nullptr, nullptr, nullptr, "config", "policy_reset", "PRESS", nullptr, nullptr, nullptr, nullptr, false},
     {HA_DISC_BUTTON, "btn_restart",        "Restart ESP32",          nullptr, nullptr, nullptr, nullptr, nullptr, "config", "restart",      "PRESS", nullptr, nullptr, nullptr, nullptr, false}
 };

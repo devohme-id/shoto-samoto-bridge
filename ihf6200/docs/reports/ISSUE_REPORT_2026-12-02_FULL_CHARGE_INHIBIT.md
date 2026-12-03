@@ -89,3 +89,9 @@ Perbaikan 3-lapis pada **`v3.3.0`** ([`config.h`](../../../shared/firmware/shoto
    - Saat selisih antar-pack `> POLICY_MAX_DELTA_V` (`1,0 V`) pada zona penuh (`min_v >= 50.5 V` dan selisih `<= 2.5 V`), baik pada **2 pack (`ILS6300`)** maupun **3–4 pack (`IHF6200`)**, bridge tetap `bank.valid = true` (**`Allow Discharge = YES`, `DCL` penuh, `SOC = 100%`**, `63H = 0x40`) sambil mengunci **`Allow Charge = OFF`** hingga selisih menyempit ke `<= 0,5 × POLICY_MAX_DELTA_V`. Selisih di zona discharge (`min_v < 50.5 V`) atau selisih ekstrem (`> 2.5 V`) tetap *fail-closed* `INHIBIT_DELTA_V` (`0 A / 0 A`).
    - `POLICY_CVL_MAX_V` & `HA_POLICY_CVL_DEFAULT_V` diturunkan dari `53.6f` ke **`53.2f`** (`3,547 V/sel`) untuk mencegah sel *runner* melonjak ke `3650 mV`.
    - Diverifikasi lewat **Suite 14** di [`tests/bridge_test.cpp`](../../../tests/bridge_test.cpp) (C++11 & C++17), `tests/ha_mqtt_test.cpp`, 4 stub build `.ino`, dan `tests/test_ha_artifacts.py`.
+
+## Batas Pengisian 99% pada `v3.4.0` (2026-12-03)
+
+Firmware bersama IHF6200 dan ILS6300 kini menjeda pengisian saat pack online dengan SOC tertinggi mencapai 99%. Kriteria per pack memberi margin ketika salah satu pack mendekati penuh lebih cepat dari yang lain. Pada bank sehat dengan discharge diizinkan, balasan tetap memuat SOC bank asli (`61H`), status proteksi (`62H`), `CCL = 0 A`, DCL sesuai proteksi dan byte izin `0x40` (`63H`). Pada setelan bawaan, pengisian bisa diizinkan kembali saat SOC tertinggi turun ke 97% dan proteksi mengizinkan.
+
+Uji host bank 1–4 pack memverifikasi ambang, histeresis, serta isi frame. Validasi unit fisik perlu mengorelasikan batas CCL dengan arus charge terukur, status baterai/BMS dan mode keluaran inverter, terutama jika IHF6200 kembali berpindah ke PLN. [Pengaturan dan kriteria uji di Home Assistant](../../../shared/docs/guides/GUIDE-HOME-ASSISTANT.md#batas-pengisian-soc-untuk-ihf6200-dan-ils6300)

@@ -57,6 +57,7 @@
 | **`V` (`bus_v`)** | Tegangan Pack / Bank (Volt) | Tegangan total baterai (penjumlahan 15 sel seri). |
 | **`I` (`bus_a`)** | Arus Baterai (Ampere) | Konvensi di bridge: **positif (`+A`) = mengisi (*charging*)**, **negatif (`-A`) = mengosongkan (*discharging*)**. |
 | **`SOC` / `rawSOC`** | *State of Charge* (%) | Persentase sisa energi baterai (`0–100%`). `rawSOC` adalah nilai asli BMS untuk diagnosa saat bank berstatus `INHIBIT`. |
+| **Batas Pengisian (SOC)** | *Max Charge SOC* | Ambang `99%` bawaan pada bridge `v3.4.0`, berdasarkan SOC tertinggi dari pack online di bank valid. Saat tercapai, izin charge dijeda (`CCL = 0 A`). Pada setelan `99%`, izin charge dapat pulih di `<= 97%` jika proteksi mengizinkan. Setelan `100%` menonaktifkan pembatas SOC. |
 | **`SOH`** | *State of Health* (%) | Tingkat kesehatan baterai dibanding kapasitas awalnya (mis. `99%`). |
 | **`Ah` (Nominal / Remaining)** | *Ampere-hour* | Kapasitas total bank (`100 Ah` per pack → `300 Ah` untuk 3 pack paralel) dan sisa kapasitas aktual (`Remaining Capacity`). |
 | **`C-Rate` (`0.3C`, `0.5C`, dll)** | Rasio Arus Terhadap Kapasitas | Kecepatan isi/kosong relatif terhadap kapasitas baterai. Untuk `100 Ah`: `0,3C = 30 A`, `0,5C = 50 A`, `1C = 100 A`. Semakin rendah `C-rate`, sel semakin dingin & awet. |

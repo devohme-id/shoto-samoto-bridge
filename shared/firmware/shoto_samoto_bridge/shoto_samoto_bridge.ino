@@ -43,7 +43,12 @@
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.3.0";
+static constexpr const char* SW_VERSION = "3.4.0";
+#ifdef SITE_PROFILE_ILS6300
+static constexpr const char* INVERTER_MODEL = "ILS6300";
+#else
+static constexpr const char* INVERTER_MODEL = "IHF6200";
+#endif
 static constexpr uint8_t MAX_PACKS = MAX_SUPPORTED_PACKS;
 static_assert(
     SITE_POLL_PACK_COUNT >= 1 && SITE_POLL_PACK_COUNT <= MAX_SUPPORTED_PACKS,
@@ -756,8 +761,8 @@ static void bat_poll_task(void* arg) {
     uint8_t probe_cursor = 0;
     size_t prev_active_count = 0;
     bool prev_bank_valid = false;
-    bool prev_allow_charge = true;
     ChargeGateState charge_gate{};
+    ChargeSocGateState charge_soc_gate{};
 
     for (;;) {
         esp_task_wdt_reset();
@@ -1089,19 +1094,10 @@ static void bat_poll_task(void* arg) {
         }
 
         apply_bank_charge_control(cand_bank, active_packs, active_count, pol, charge_gate);
-        if (cand_bank.has_telemetry && (cand_bank.core.charge != prev_allow_charge)) {
-            Serial.printf("[CHG-GATE] AllowCharge=%s (ovLatch=%u dvLatch=%u ccl=%.1fA maxCell=%umV dV=%.2fV)\n",
-                          cand_bank.core.charge ? "ON" : "OFF",
-                          charge_gate.ov_charge_latched ? 1u : 0u,
-                          charge_gate.dv_charge_latched ? 1u : 0u,
-                          cand_bank.core.ccl,
-                          static_cast<unsigned>(cand_bank.max_cell_mv),
-                          cur_dv);
-        }
-        prev_allow_charge = cand_bank.core.charge;
 
         BankExt new_bank{};
         bool scale_changed = false;
+        bool log_charge_gate = false;
         bool do_param_audit = false;
         bool param_probe_alt = true;
         uint8_t param_slot = 0u;
@@ -1109,6 +1105,10 @@ static void bat_poll_task(void* arg) {
         bool log_inhibit = false;
         uint32_t inh_num = 0;
         if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+            apply_charge_soc_limit(cand_bank, g_runtime_policy.max_charge_soc_pct, charge_soc_gate);
+            log_charge_gate = cand_bank.has_telemetry &&
+                (cand_bank.core.charge != g_bank.core.charge ||
+                 cand_bank.soc_charge_held != g_bank.soc_charge_held);
             for (uint8_t i = 0; i < MAX_PACKS; ++i) {
                 g_packs[i] = cycle_packs[i];
                 g_pack_online[i] = cycle_online[i];
@@ -1157,6 +1157,15 @@ static void bat_poll_task(void* arg) {
             }
             g_initial_scan_done.store(true, std::memory_order_release);
             xSemaphoreGive(g_snap_mutex);
+        }
+        if (log_charge_gate) {
+            Serial.printf("[CHG-GATE] AllowCharge=%s (ovLatch=%u dvLatch=%u socHold=%u maxPackSOC=%.2f%% limit=%u%% ccl=%.1fA maxCell=%umV dV=%.2fV)\n",
+                          new_bank.core.charge ? "ON" : "OFF",
+                          charge_gate.ov_charge_latched ? 1u : 0u,
+                          charge_gate.dv_charge_latched ? 1u : 0u,
+                          new_bank.soc_charge_held ? 1u : 0u,
+                          new_bank.max_pack_soc, static_cast<unsigned>(charge_soc_gate.limit_pct),
+                          new_bank.core.ccl, static_cast<unsigned>(new_bank.max_cell_mv), cur_dv);
         }
         if (log_inhibit) {
             Serial.printf("[INHIBIT #%lu] reason=%s dV=%.2fV maxAge=%lums packs=%u\n",
@@ -1385,6 +1394,7 @@ static void load_ha_nvs_settings() {
         return;
     }
     RuntimePolicyOverride p = configured_default_runtime_policy();
+    p.max_charge_soc_pct = prefs.getUChar("soc_max", p.max_charge_soc_pct);
     bool mod = prefs.getBool("mod", false);
     if (mod) {
         p.cvl_v = prefs.getFloat("cvl", p.cvl_v);
@@ -1393,8 +1403,8 @@ static void load_ha_nvs_settings() {
         p.dcl_max_a = prefs.getFloat("dcl", p.dcl_max_a);
         p.max_delta_v = prefs.getFloat("dv", p.max_delta_v);
         p.modified = true;
-        clamp_runtime_policy(p);
     }
+    clamp_runtime_policy(p);
 
     bool dyn_disc = prefs.getBool("dyn_disc", DYNAMIC_PACK_DISCOVERY);
     bool bridge_act = prefs.getBool("bridge_act", BRIDGE_MODE == MODE_BRIDGE_ACTIVE);
@@ -1412,8 +1422,9 @@ static void load_ha_nvs_settings() {
         g_bridge_active = bridge_act;
     }
     g_auto_cell_log.store(cell_log, std::memory_order_relaxed);
-    Serial.printf("[HA NVS] Loaded policy CVL=%.2fV DVL=%.2fV CCL=%.1fA DCL=%.1fA dV=%.2fV | Bridge=%s Dyn=%s\n",
+    Serial.printf("[HA NVS] Loaded policy CVL=%.2fV DVL=%.2fV CCL=%.1fA DCL=%.1fA dV=%.2fV MaxChargeSOC=%u%% | Bridge=%s Dyn=%s\n",
                   p.cvl_v, p.dvl_v, p.ccl_max_a, p.dcl_max_a, p.max_delta_v,
+                  static_cast<unsigned>(p.max_charge_soc_pct),
                   bridge_act ? "ACTIVE" : "MONITOR_ONLY",
                   dyn_disc ? "ON" : "FIXED");
 }
@@ -1447,6 +1458,15 @@ static void save_ha_nvs_settings() {
     prefs.putBool("bridge_act", bridge_act);
     prefs.putBool("cell_log", cell_log);
     prefs.end();
+}
+
+static bool save_ha_charge_soc_limit(uint8_t limit_pct) {
+    Preferences prefs;
+    if (!prefs.begin("shoto_ha", false) || prefs.putUChar("soc_max", limit_pct) != sizeof(limit_pct)) {
+        Serial.println("[HA NVS] Gagal menyimpan Max Charge SOC");
+        return false;
+    }
+    return true;
 }
 
 static void ha_mqtt_callback(char* topic, uint8_t* payload, unsigned int length) {
@@ -1691,14 +1711,24 @@ static void ha_mqtt_task(void* arg) {
                     }
                     need_nvs_save = true;
                     break;
-                case HA_ACT_RESET_POLICY:
-                    if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-                        g_runtime_policy = configured_default_runtime_policy();
-                        xSemaphoreGive(g_snap_mutex);
+                case HA_ACT_SET_MAX_CHARGE_SOC:
+                case HA_ACT_RESET_POLICY: {
+                    const bool reset = cmd.type == HA_ACT_RESET_POLICY;
+                    const uint8_t limit_pct = reset ? CHARGE_SOC_LIMIT_DEFAULT_PCT : cmd.u8_val;
+                    if (!save_ha_charge_soc_limit(limit_pct)) break;
+
+                    // Commit the saved setting before publishing state or processing the next command.
+                    xSemaphoreTake(g_snap_mutex, portMAX_DELAY);
+                    if (reset) g_runtime_policy = configured_default_runtime_policy();
+                    else g_runtime_policy.max_charge_soc_pct = limit_pct;
+                    xSemaphoreGive(g_snap_mutex);
+
+                    if (reset) {
+                        need_nvs_save = true;
+                        Serial.println("[HA CMD] Runtime policy reset to 15S LFP defaults");
                     }
-                    need_nvs_save = true;
-                    Serial.println("[HA CMD] Runtime policy reset to 15S LFP defaults");
                     break;
+                }
                 default:
                     break;
             }
@@ -2147,7 +2177,7 @@ void setup() {
 #endif
 
     Serial.printf("\n=== SHOTO <-> SAMOTO BMS BRIDGE v%s ===\n", SW_VERSION);
-    Serial.printf("Mode=%s | PolicyApproved=%s | Proto=%s | DynDiscovery=%s | PollPacks=%d | MaxPacks=%d | FixedPacks=%d | HA_MQTT=%d\n",
+    Serial.printf("Mode=%s | PolicyApproved=%s | Proto=%s | DynDiscovery=%s | PollPacks=%d | MaxPacks=%d | FixedPacks=%d | HA_MQTT=%d | Inverter=%s | MaxChargeSOC=%u%%\n",
                   g_bridge_active ? "ACTIVE" : "MONITOR_ONLY",
                   POLICY_USER_APPROVED ? "YES" : "NO",
                   proto_name(g_active_proto),
@@ -2155,7 +2185,9 @@ void setup() {
                   static_cast<int>(POLL_PACKS),
                   static_cast<int>(MAX_PACKS),
                   FIXED_PACK_COUNT,
-                  static_cast<int>(ENABLE_HA_MQTT));
+                  static_cast<int>(ENABLE_HA_MQTT),
+                  INVERTER_MODEL,
+                  static_cast<unsigned>(g_runtime_policy.max_charge_soc_pct));
 
 #if defined(ESP_IDF_VERSION) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
     esp_task_wdt_config_t wdt_cfg = {};

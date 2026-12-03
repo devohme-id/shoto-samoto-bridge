@@ -31,7 +31,7 @@
 #ifndef DYNAMIC_PACK_DISCOVERY
   #define DYNAMIC_PACK_DISCOVERY true
 #endif
-#define MAX_SUPPORTED_PACKS      4     // Kapasitas slot internal & skema HA MQTT Discovery (212 entitas = 4 pack)
+#define MAX_SUPPORTED_PACKS      4     // Kapasitas slot internal & skema HA MQTT Discovery
 #define PACK_OFFLINE_MISSES      3     // Unplug / offline terdeteksi setelah 3x siklus gagal berturut-turut (6 percobaan RS485 dengan retry) sebelum freshness timeout
 #define DISCOVERY_INTERVAL_MS    3000UL // Interval probe 1 slot offline (round-robin) untuk hot-plug
 
@@ -72,12 +72,14 @@
 //    - ENABLE_HA_MQTT = 0 -> Mode bench/offline murni (tidak butuh PubSubClient/secrets.h)
 //    - ENABLE_HA_MQTT = 1 -> Aktifkan task non-blocking ha_mqtt_task (Core 0, prio 1)
 //
-//    Pilih PROFIL UNIT INVERTER (aktifkan SALAH SATU saat flash di Arduino IDE;
-//    untuk PlatformIO, pilih env *_ihf6200 atau *_ils6300 di platformio.ini):
-#ifndef SITE_PROFILE_ILS6300
-  #define SITE_PROFILE_IHF6200   // Inverter #1: Samoto IHF6200 (default aktif, 3-pack)
+//    Pilih sketch Arduino atau environment PlatformIO sesuai inverter.
+//    Sketch bersama tanpa profil eksplisit memakai IHF6200.
+#if !defined(SITE_PROFILE_IHF6200) && !defined(SITE_PROFILE_ILS6300)
+  #define SITE_PROFILE_IHF6200
 #endif
-// #define SITE_PROFILE_ILS6300  // Inverter #2: Samoto ILS6300 (2-pack saat ini, uncomment untuk flash ESP32 #2)
+#if defined(SITE_PROFILE_IHF6200) && defined(SITE_PROFILE_ILS6300)
+  #error "Conflicting Samoto inverter profiles. Use the matching IHF6200 or ILS6300 sketch and build flags."
+#endif
 
 #ifndef ENABLE_HA_MQTT
   #define ENABLE_HA_MQTT             1

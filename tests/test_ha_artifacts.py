@@ -191,6 +191,26 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
             self.assertIn(env_name, pio_text)
         self.assertIn("-DSITE_PROFILE_ILS6300", pio_text)
 
+    def test_arduino_bridge_sketches_select_profile_and_use_shared_source(self):
+        for site in ("ihf6200", "ils6300"):
+            with self.subTest(site=site):
+                sketch_name = f"shoto_samoto_bridge_{site}"
+                sketch = REPO_ROOT / site / "firmware" / sketch_name
+                wrapper = (sketch / f"{sketch_name}.ino").read_text(encoding="utf-8")
+                self.assertLess(wrapper.index(f"#define SITE_PROFILE_{site.upper()}"),
+                                wrapper.index('#include "config.h"'))
+                self.assertIn('#include "bridge_source.hpp"', wrapper)
+                for name, shared in (
+                    ("bridge_source.hpp", BRIDGE_INO),
+                    ("config.h", CONFIG_H),
+                    ("ha_mqtt_codec.hpp", CODEC_HPP),
+                    ("bridge_protocols.hpp", BRIDGE_INO.with_name("bridge_protocols.hpp")),
+                    ("safety_core.hpp", BRIDGE_INO.with_name("safety_core.hpp")),
+                ):
+                    link = sketch / name
+                    self.assertTrue(link.is_symlink(), link)
+                    self.assertEqual(link.resolve(strict=True), shared)
+
     def test_mosquitto_conf_hardening(self):
         conf_path = HA_DIR / "mosquitto" / "mosquitto.conf"
         lines = active_conf_lines(conf_path)
@@ -415,8 +435,8 @@ class TestShotoLovelaceDashboard(unittest.TestCase):
         for dev_id, dash_path, _forbidden_tag in self.SITE_DASHBOARDS:
             with self.subTest(dev_id=dev_id):
                 expected_entities = parse_discovery_entities(dev_id, max_packs=4)
-                # 64 global + 4 * (17 static + 5 temps + 15 cells = 37) = 212
-                self.assertEqual(len(expected_entities), 212)
+                # 67 global + 4 * (17 static + 5 temps + 15 cells = 37) = 215
+                self.assertEqual(len(expected_entities), 215)
 
                 dash = load_yaml_file(dash_path)
                 card_types: list[str] = []
@@ -500,6 +520,14 @@ class TestShotoLovelaceDashboard(unittest.TestCase):
             with self.subTest(dev_id=dev_id):
                 dash = load_yaml_file(dash_path)
                 view4 = dash["views"][3]
+                soc_limit = f"number.{dev_id}_num_policy_max_charge_soc"
+                overview_rows = [
+                    row for card in dash["views"][0]["cards"] for row in card.get("entities", [])
+                    if isinstance(row, dict) and row.get("entity") == soc_limit
+                ]
+                self.assertEqual(len(overview_rows), 1)
+                self.assertEqual(overview_rows[0].get("type"), "simple-entity")
+                self.assertEqual(overview_rows[0].get("tap_action"), {"action": "none"})
 
                 # Top-level Kontrol Kritis must NOT be exposed outside a conditional guard.
                 for card in view4["cards"]:
@@ -552,6 +580,7 @@ class TestShotoLovelaceDashboard(unittest.TestCase):
                 for critical_ent in (
                     f"select.{dev_id}_sel_bridge_mode",
                     f"switch.{dev_id}_sw_dyn_discovery",
+                    soc_limit,
                     f"number.{dev_id}_num_policy_cvl",
                     f"number.{dev_id}_num_policy_dvl",
                     f"number.{dev_id}_num_policy_ccl",

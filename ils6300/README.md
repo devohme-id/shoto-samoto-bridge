@@ -6,8 +6,10 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `ILS6300`** (`2-Pack 
 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
-| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` (`212` entitas HA) |
+| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` (`215` entitas HA pada `v3.4.0`) |
 | **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto_energy/ils6300/{status,grid,pv}` |
+
+Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=ILS6300`, `PollPacks=2` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 
 > Kredensial lokal bridge memakai `secrets.h` di [shared/firmware/shoto_samoto_bridge/](../shared/firmware/shoto_samoto_bridge/) melalui symlink. Konfigurasi lokal monitor energi disimpan di `firmware/samoto_energy_monitor_ils6300/energy_local.h` (di luar Git).
 
