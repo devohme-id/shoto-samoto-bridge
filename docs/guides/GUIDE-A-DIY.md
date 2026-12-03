@@ -1,8 +1,8 @@
 # Panduan Praktis Opsi A (DIY XY-K485): Sinkronisasi Shoto SmartLi (Tanpa DIP) ↔ Samoto IHF6200 / ILS6300
 
-> **Panduan Induk:** [GUIDE.md](GUIDE.md) · **Panduan Per Inverter:** [IHF6200](../../../ihf6200/docs/GUIDE-IHF6200.md) · [ILS6300](../../../ils6300/docs/GUIDE-ILS6300.md) · **Alternatif PCB Terisolasi (Opsi B):** [GUIDE-B-WAVESHARE.md](GUIDE-B-WAVESHARE.md)  
+> **Panduan Induk:** [GUIDE.md](GUIDE.md) · **Panduan Per Inverter:** [IHF6200](../../ihf6200/docs/GUIDE-IHF6200.md) · [ILS6300](../../ils6300/docs/GUIDE-ILS6300.md) · **Alternatif PCB Terisolasi (Opsi B):** [GUIDE-B-WAVESHARE.md](GUIDE-B-WAVESHARE.md)  
 > **Target Sistem:** Inverter **Samoto IHF6200 / ILS6300 (48 VDC)** ↔ **Module Bridge DIY (`ESP32 DevKit WROOM-32` + `2× XY-K485`)** ↔ **2× Shoto SmartLi `SDA10-48100 / SDA10-48150 / SDA10-4850` (tanpa DIP switch)**  
-> **Status Dokumen:** v3.0 — Diperbarui berdasarkan Reverse Engineering (RE) paket referensi [`reference/2019-07-31  TianBangda LFP MS-ShotoV1.1.exe`](../../../reference/) (`Shoto BMS Modbus V1.2`, `TianBangda Binary .NET`, `YD/T 1363.3 V2.8`), manual Helios V2.2, serta parser Pylontech LV RS485.
+> **Status Dokumen:** v3.0 — Diperbarui berdasarkan Reverse Engineering (RE) paket referensi [`reference/2019-07-31  TianBangda LFP MS-ShotoV1.1.exe`](../../reference/) (`Shoto BMS Modbus V1.2`, `TianBangda Binary .NET`, `YD/T 1363.3 V2.8`), manual Helios V2.2, serta parser Pylontech LV RS485.
 
 ---
 
@@ -87,8 +87,8 @@ Diagram di bawah menggambarkan 1 rangkaian penuh sistem Anda: Bank Baterai Shoto
 
 Diagram wiring lengkap telah dipisah khusus per inverter:
 
-- **IHF6200:** [`ihf6200/docs/diagrams/ihf6200-bridge.svg`](../../../ihf6200/docs/diagrams/ihf6200-bridge.svg)
-- **ILS6300:** [`ils6300/docs/diagrams/ils6300-bridge.svg`](../../../ils6300/docs/diagrams/ils6300-bridge.svg)
+- **IHF6200:** [`ihf6200/docs/diagrams/ihf6200-bridge.svg`](../../ihf6200/docs/diagrams/ihf6200-bridge.svg)
+- **ILS6300:** [`ils6300/docs/diagrams/ils6300-bridge.svg`](../../ils6300/docs/diagrams/ils6300-bridge.svg)
 
 ### A01.3 Tabel Koneksi Pin Meja Kerja (Referensi Cepat)
 
@@ -304,14 +304,14 @@ python3 tools/serial_lab.py decode data/samoto_capture.log
 
 ## Phase A04 — Firmware ESP32 Siap Pakai & Langkah Flash Mudah
 
-**Tujuan Phase Ini:** Mem-flash firmware bridge siap pakai [`firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino) ke `ESP32 DevKit WROOM-32` dan memastikan `XY-K485 #1 BAT` berhasil membaca baterai Shoto secara live via USB Serial Monitor (`MODE_MONITOR_ONLY`).
+**Tujuan Phase Ini:** Mem-flash firmware bridge siap pakai [`firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp) ke `ESP32 DevKit WROOM-32` dan memastikan `XY-K485 #1 BAT` berhasil membaca baterai Shoto secara live via USB Serial Monitor (`MODE_MONITOR_ONLY`).
 
 > **Struktur Firmware Siap Pakai:**  
-> Folder [`firmware/shoto_samoto_bridge/`](../../firmware/shoto_samoto_bridge/) sudah dibuat *self-contained* (berisi `.ino`, [`config.h`](../../firmware/shoto_samoto_bridge/config.h), [`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp), [`safety_core.hpp`](../../firmware/shoto_samoto_bridge/safety_core.hpp), dan [`platformio.ini`](../../firmware/shoto_samoto_bridge/platformio.ini)) tanpa ketergantungan path luar, sehingga **langsung bisa dibuka & dicompile di Arduino IDE 2.x maupun PlatformIO** dengan nol edit tambahan! *(Di lingkungan kerja ini, seluruh codec & logika fail-safe sudah diverifikasi via `g++ -std=c++17` di `tests/bridge_test.cpp`; proses kompilasi target ESP32 & flashing dilakukan langsung pada PC Anda di langkah berikut).*
+> Folder [`firmware/shoto_samoto_bridge/`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200) sudah dibuat *self-contained* (berisi `.ino`, [`config.h`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/config.h), [`bridge_protocols.hpp`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp), [`safety_core.hpp`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/safety_core.hpp), dan [`platformio.ini`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/platformio.ini)) tanpa ketergantungan path luar, sehingga **langsung bisa dibuka & dicompile di Arduino IDE 2.x maupun PlatformIO** dengan nol edit tambahan! *(Di lingkungan kerja ini, seluruh codec & logika fail-safe sudah diverifikasi via `g++ -std=c++17` di `tests/bridge_test.cpp`; proses kompilasi target ESP32 & flashing dilakukan langsung pada PC Anda di langkah berikut).*
 
-### A04.1 Langkah 1 — Sesuaikan [`firmware/shoto_samoto_bridge/config.h`](../../firmware/shoto_samoto_bridge/config.h) Berdasarkan Fakta Fase A03
+### A04.1 Langkah 1 — Sesuaikan [`firmware/shoto_samoto_bridge/config.h`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/config.h) Berdasarkan Fakta Fase A03
 
-Buka [`firmware/shoto_samoto_bridge/config.h`](../../firmware/shoto_samoto_bridge/config.h) dan periksa nilai default berikut:
+Buka [`firmware/shoto_samoto_bridge/config.h`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/config.h) dan periksa nilai default berikut:
 
 1. **Board Default:** Sudah diset ke `#define BOARD_DIY_XY_K485` (`BAT_TX=17, BAT_RX=16`, `INV_TX=26, INV_RX=27`). **Biarkan seperti ini.**
 2. **Protokol & Baud Baterai (`SHOTO_PROTOCOL`, `SHOTO_BAUD`):**
@@ -330,7 +330,7 @@ Buka [`firmware/shoto_samoto_bridge/config.h`](../../firmware/shoto_samoto_bridg
 #### Cara A (Termudah untuk Pemula): Arduino IDE 2.x
 
 1. **Install Board Support ESP32:** Buka Arduino IDE 2.x → buka *Boards Manager* (`Ctrl+Shift+B` / `Cmd+Shift+B`) → cari **`esp32` by Espressif Systems** → klik **Install**.
-2. **Buka Project Firmware:** Klik *File → Open...* → pilih [`firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino) *(file `.h`/`.hpp` di folder yang sama akan terbuka otomatis sebagai tab).*
+2. **Buka Project Firmware:** Klik *File → Open...* → pilih [`firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp) *(file `.h`/`.hpp` di folder yang sama akan terbuka otomatis sebagai tab).*
 3. **Pilih Board & Port USB:** Menu *Tools → Board* → pilih **`ESP32 Dev Module`**. Colokkan **ESP32 ke laptop** via kabel USB data (lepas dulu kabel baterai jika masih terpisah), lalu pilih Port COM/tty ESP32 di *Tools → Port*. *(Tidak perlu library eksternal tambahan — semua kode protokol & FreeRTOS sudah bawaan core ESP32!).*
 4. **Klik Upload (`→`):** Tunggu hingga muncul `Done uploading` / `Hard resetting via RTS pin...`. *(Tip: pada sebagian board ESP32 WROOM-32, jika muncul `Connecting........_____`, tahan tombol **`BOOT`** di board ESP32 1–2 detik saat tulisan `Connecting` muncul, lalu lepas).*
 5. **Buka Serial Monitor (`Ctrl+Shift+M` / `Cmd+Shift+M`):** Set baud rate ke **`115200`**, line ending **`Newline`**. Anda akan melihat banner boot bridge dan daftar perintah CLI: `status`, `cells`, `raw`, `scan`, `help`.
@@ -363,7 +363,7 @@ Integrasi Home Assistant pada proyek ini memakai **MQTT Discovery C++ native** l
    - *(Jika `status` tetap `Proto=AUTO` dan log menampilkan `[SCAN] Belum ada balasan dari Shoto`: lepas USB, tukar kabel `TXD ↔ RXD` antara ESP32 & `XY-K485 #1` atau periksa ulang polaritas `A+/B-` ke baterai, lalu uji lagi).*
 
 **Gate A04 (Ceklis):**
-- [ ] Firmware [`shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino) berhasil di-upload ke `ESP32 WROOM-32`.
+- [ ] Firmware [`shoto_samoto_bridge.ino`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp) berhasil di-upload ke `ESP32 WROOM-32`.
 - [ ] Perintah `status` dan `cells` di Serial Monitor `115200` menampilkan protokol aktif, tegangan pack/sel (mV), serta `SOC/SOH` Shoto yang akurat.
 - [ ] `XY-K485 #2 INV` masih belum terhubung ke Samoto dan `BRIDGE_MODE` masih `MODE_MONITOR_ONLY`.
 
@@ -398,9 +398,9 @@ Ikuti **4 Langkah Uji Multimeter** ini secara berurutan:
 
 **Tujuan Phase Ini:** Menghubungkan `XY-K485 #2 INV` ke port BMS Samoto sesuai hasil Fase A03, mengaktifkan mode bridge aktif (`MODE_BRIDGE_ACTIVE` + `POLICY_USER_APPROVED`), dan memverifikasi parameter baterai tersinkron di LCD Samoto.
 
-### A06.1 Langkah 1 — Aktifkan Mode Bridge di [`config.h`](../../firmware/shoto_samoto_bridge/config.h) & Upload Ulang
+### A06.1 Langkah 1 — Aktifkan Mode Bridge di [`config.h`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/config.h) & Upload Ulang
 
-1. Buka [`firmware/shoto_samoto_bridge/config.h`](../../firmware/shoto_samoto_bridge/config.h) dan ubah **2 baris** berikut:
+1. Buka [`firmware/shoto_samoto_bridge/config.h`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/config.h) dan ubah **2 baris** berikut:
    ```cpp
    #define BRIDGE_MODE           MODE_BRIDGE_ACTIVE   // dari MODE_MONITOR_ONLY
    #define POLICY_USER_APPROVED  true                 // dari false
@@ -501,7 +501,7 @@ Jalankan ke-15 uji berikut sebelum meninggalkan instalasi beroperasi penuh:
 Log `rst:0x7 (TG0WDT_SYS_RESET)`, `load:0x50082f10,len:344035284` dan `1150 mmu set ...` terjadi sebelum banner aplikasi bridge. Panjang segmen tersebut tidak masuk akal untuk bootloader. Dalam capture USB lain, satu boot sempat mencapai `entry 0x400805f0`, lalu boot berikutnya menunjukkan `load:0x7fffffff,len:-4194305`. Read-back 0x1000 pada board pengganti cocok byte-per-byte dengan image bootloader DIO/80 MHz dan checksum/hash valid. ROM tetap membaca metadata segmen yang rusak saat beberapa reset. Hasil ini mengarahkan pemeriksaan ke keandalan pembacaan flash saat startup. Pada core Arduino ESP32 2.0.17, bootloader DIO/40 MHz yang valid memiliki segmen ketiga di `0x40080400`, panjang `0x0bd4`, dan checksum/hash yang valid. [Dokumentasi boot log ESP32](https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/boot-mode-selection.html#software-bootloader-load-segments)
 
 1. Pastikan port USB dan chip adalah ESP32 ILS6300. Nama port macOS bisa berubah saat mengganti soket. Tutup Serial Monitor sebelum menjalankan esptool atau upload.
-2. Untuk recovery, buka [shoto_samoto_bridge_ils6300.ino](../../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino). Pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, dan ukuran flash sesuai chip. Gunakan **Upload Speed 115200** dan **Erase All Flash Disabled** agar langkah awal mempertahankan NVS.
+2. Untuk recovery, buka [shoto_samoto_bridge_ils6300.ino](../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino). Pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, dan ukuran flash sesuai chip. Gunakan **Upload Speed 115200** dan **Erase All Flash Disabled** agar langkah awal mempertahankan NVS.
 3. Cek Serial Monitor 115200 setelah upload. Cari `entry …`, banner `SHOTO <-> SAMOTO BMS BRIDGE`, lalu `[HA MQTT] Connected to …`. Periksa `shoto_bridge/ils6300/status` dan uptime di broker. Bila segmen kembali rusak, uji Dev Kit dengan USB dan catu stabil tanpa transceiver atau kabel GPIO, lalu bandingkan. Jika reset masih muncul pada board yang terisolasi, lanjutkan dengan read-back bootloader untuk membedakan kerusakan isi flash dari pembacaan yang gagal saat boot.
 
 **Hasil recovery 27 November 2026.** Upload DIO/40 MHz untuk board pengganti lolos verifikasi hash. Serial sempat menampilkan boot normal dan menjawab satu `diag`. Setelah sekitar 1,5 detik muncul `TG1WDT_SYS_RESET`, lalu `TG0WDT_SYS_RESET` dengan segmen ketiga rusak kembali. Capture 27 detik mencatat 80 reset. Broker kemudian kembali menerima telemetri ILS6300 dengan 2 pack valid dan balasan inverter setelah port board pengganti terlepas. Identitas board yang kembali online belum terverifikasi. Uji board pengganti tanpa rangkaian lain diperlukan untuk membedakan catu, kabel/GPIO, dan kondisi board. [Panduan cek catu dan jalur flash Espressif](https://docs.espressif.com/projects/esptool/en/latest/esp32/troubleshooting.html#writing-to-flash-succeeds-but-program-doesn-t-run)

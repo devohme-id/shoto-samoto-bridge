@@ -15,7 +15,7 @@ Panduan khusus untuk instalasi **Samoto `ILS6300`** (`2-Pack Shoto SD-BA430`, to
 ## 2. Komisioning ESP32 A (Bridge)
 
 1. Rakit sesuai [ils6300-bridge.svg](diagrams/ils6300-bridge.svg).
-2. Pastikan `shared/firmware/shoto_samoto_bridge/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
+2. Pastikan `ils6300/firmware/shoto_samoto_bridge_ils6300/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
 3. Buka [shoto_samoto_bridge_ils6300.ino](../firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload. **Jangan jalankan dua ESP32 dengan profil `ils6300` bersamaan di broker.**
 4. Di Serial Monitor `115200 baud`, cocokkan versi `v3.4.0`, profil `Inverter=ILS6300`, serta nilai `PollPacks=2` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `raw`.
 

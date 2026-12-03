@@ -23,17 +23,20 @@
 #define SHOTO_PROTOCOL   PROTO_TBD_BINARY
 #define SHOTO_BAUD       9600
 
-// 3. MODE MULTI-BATERAI DINAMIS 24/7 (IHF6200 aktual = 3 pack, ILS6300 aktual = 2 pack):
-//    - DYNAMIC_PACK_DISCOVERY = true  -> ESP32 mendeteksi & memantau hot-plug/unplug pada slot aktual situs
-//      (1..SITE_POLL_PACK_COUNT: 3 pack untuk IHF6200, 2 pack untuk ILS6300) tanpa polling sia-sia slot kosong,
-//      lalu otomatis menyesuaikan kapasitas, CCL, DCL, serta 60H runtime tanpa perlu upload ulang firmware.
-//    - FIXED_PACK_COUNT otomatis diset = SITE_POLL_PACK_COUNT bila DYNAMIC_PACK_DISCOVERY diubah ke false.
+// 3. MODE MULTI-BATERAI DINAMIS 24/7 (Common config untuk bench 1 pack, ILS3600 2 pack, IHF6200 3-4 pack):
+//    - DYNAMIC_PACK_DISCOVERY = true  -> ESP32 otomatis mendeteksi baterai online (addr 1..4) saat boot
+//      dan terus memantau hot-plug / hot-unplug di RS485, menyesuaikan kapasitas, CCL, DCL, serta 60H runtime
+//      tanpa perlu upload ulang firmware.
+//    - Untuk mengunci jumlah pack tetap (opsional), ubah ke false dan atur FIXED_PACK_COUNT (1..4).
 #ifndef DYNAMIC_PACK_DISCOVERY
   #define DYNAMIC_PACK_DISCOVERY true
 #endif
-#define MAX_SUPPORTED_PACKS      4     // Kapasitas slot internal & skema HA MQTT Discovery
-#define PACK_OFFLINE_MISSES      3     // Unplug / offline terdeteksi setelah 3x siklus gagal berturut-turut (6 percobaan RS485 dengan retry) sebelum freshness timeout
-#define DISCOVERY_INTERVAL_MS    3000UL // Interval probe 1 slot offline (round-robin) untuk hot-plug
+#ifndef FIXED_PACK_COUNT
+  #define FIXED_PACK_COUNT       1
+#endif
+#define MAX_SUPPORTED_PACKS      4     // Slot alamat RS485 paralel maksimum (addr 1..4)
+#define PACK_OFFLINE_MISSES      2     // Unplug / offline terdeteksi setelah 2x gagal berturut-turut (4 frame 0x7C/0x7E) sebelum freshness timeout
+#define DISCOVERY_INTERVAL_MS    5000UL // Interval probe 1 slot offline (round-robin) untuk hot-plug
 
 #define PACK1_ADDR       1    // SD-BA430 TBD_BINARY = 1 (untuk PROTO_AUTO memindai 1, 2, 38, 39, 61, 214 otomatis)
 #define PACK2_ADDR       2    // Pack #2 default = 2 (atau 39 untuk Modbus V1.2)
@@ -55,7 +58,7 @@
 //    3 pack -> CCL 90A, DCL 120A (capped) [IHF6200 24/7]
 //    4 pack -> CCL 90A, DCL 120A (capped) [ekspansi 4 pack]
 #define POLICY_USER_APPROVED   true
-#define POLICY_CVL_MAX_V       53.2f   // 15S LFP sweet spot anti-runner (3.547 V/sel) -> penuh 100% tanpa memicu 3650 mV & MOSFET cut-off
+#define POLICY_CVL_MAX_V       53.6f   // 15S LFP sweet spot 24/7 (3.573 V/sel) -> awet & minim stress
 #define POLICY_DVL_MIN_V       46.0f   // 3.067 V/sel -> batas cut-off discharge aman 15S LFP
 #define POLICY_CCL_1PACK_A     45.0f   // 0.45C saat hanya 1x 100Ah online
 #define POLICY_DCL_1PACK_A     80.0f   // 0.80C saat hanya 1x 100Ah online
@@ -64,55 +67,24 @@
 #define POLICY_CCL_BANK_MAX_A  90.0f   // Plafon arus charge bank (aman 24/7 untuk IHF6200 & 3-4 pack)
 #define POLICY_DCL_BANK_MAX_A  120.0f  // Plafon arus discharge bank (sesuai rating IHF6200 6.2kW / 120A; hindari 150A/200A di 63H)
 #define POLICY_MAX_DELTA_V     1.0f    // Selisih tegangan maks antar baterai paralel (V)
-#define POLICY_FRESHNESS_MS    16000UL // Margin freshness > worst-case miss multi-pack (3x siklus + eviksi per-pack < 14.5s), fail-closed bila macet > 16 detik
+#define POLICY_FRESHNESS_MS    9000UL  // > waktu miss + poll multi-pack (hot-unplug bebas glitch SOC=0%/fault), fail-closed bila macet > 9 detik
 #define POLL_INTERVAL_MS       1500UL  // Interval baca Shoto online setiap 1.5 detik
 #define AUTO_LOG_CELLS         true    // Tampilkan rincian tegangan 15 sel + dV tiap 5 detik di Serial Monitor
 
 // 6. INTEGRASI HOME ASSISTANT (MQTT + Wi-Fi + NVS):
 //    - ENABLE_HA_MQTT = 0 -> Mode bench/offline murni (tidak butuh PubSubClient/secrets.h)
 //    - ENABLE_HA_MQTT = 1 -> Aktifkan task non-blocking ha_mqtt_task (Core 0, prio 1)
-//
-//    Pilih sketch Arduino atau environment PlatformIO sesuai inverter.
-//    Sketch bersama tanpa profil eksplisit memakai IHF6200.
-#if !defined(SITE_PROFILE_IHF6200) && !defined(SITE_PROFILE_ILS6300)
-  #define SITE_PROFILE_IHF6200
-#endif
-#if defined(SITE_PROFILE_IHF6200) && defined(SITE_PROFILE_ILS6300)
-  #error "Conflicting Samoto inverter profiles. Use the matching IHF6200 or ILS6300 sketch and build flags."
-#endif
-
 #ifndef ENABLE_HA_MQTT
-  #define ENABLE_HA_MQTT             1
+  #define ENABLE_HA_MQTT             0
 #endif
-#ifndef SITE_PROFILE_ILS6300
-  #ifndef SITE_POLL_PACK_COUNT
-    #define SITE_POLL_PACK_COUNT     3     // Jumlah pack baterai aktual IHF6200 (addr 1..3; tidak pernah poll Pack 4)
-  #endif
-  #ifndef HA_DEVICE_ID
-    #define HA_DEVICE_ID             "shoto_ihf6200"
-  #endif
-  #ifndef HA_SITE_NAME
-    #define HA_SITE_NAME             "PLTS Samoto IHF6200"
-  #endif
-  #ifndef MQTT_TOPIC_PREFIX
-    #define MQTT_TOPIC_PREFIX        "shoto_bridge/ihf6200"
-  #endif
-#else
-  #ifndef SITE_POLL_PACK_COUNT
-    #define SITE_POLL_PACK_COUNT     2     // Jumlah pack baterai aktual ILS6300 (addr 1..2; tidak pernah poll Pack 3..4)
-  #endif
-  #ifndef HA_DEVICE_ID
-    #define HA_DEVICE_ID             "shoto_ils6300"
-  #endif
-  #ifndef HA_SITE_NAME
-    #define HA_SITE_NAME             "PLTS Samoto ILS6300"
-  #endif
-  #ifndef MQTT_TOPIC_PREFIX
-    #define MQTT_TOPIC_PREFIX        "shoto_bridge/ils6300"
-  #endif
+#ifndef HA_DEVICE_ID
+  #define HA_DEVICE_ID               "shoto_ils6300"
 #endif
-#ifndef FIXED_PACK_COUNT
-  #define FIXED_PACK_COUNT           SITE_POLL_PACK_COUNT
+#ifndef HA_SITE_NAME
+  #define HA_SITE_NAME               "PLTS Samoto ILS6300"
+#endif
+#ifndef MQTT_TOPIC_PREFIX
+  #define MQTT_TOPIC_PREFIX          "shoto_bridge/ils6300"
 #endif
 #ifndef HA_TELEMETRY_INTERVAL_MS
   #define HA_TELEMETRY_INTERVAL_MS   3000UL

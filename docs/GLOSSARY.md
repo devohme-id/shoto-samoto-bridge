@@ -1,6 +1,6 @@
 # Glosarium Lengkap Proyek Bridge Shoto ↔ Samoto
 
-> Kumpulan istilah teknis, kode protokol, singkatan parameter baterai/inverter, serta perintah diagnosa untuk mempermudah pencarian dan pemeliharaan sistem [`shoto_samoto_bridge`](../../PROJECT_CONTEXT.md).
+> Kumpulan istilah teknis, kode protokol, singkatan parameter baterai/inverter, serta perintah diagnosa untuk mempermudah pencarian dan pemeliharaan sistem [`shoto_samoto_bridge`](../PROJECT_CONTEXT.md).
 
 ---
 
@@ -157,7 +157,7 @@
 | **`raw`** / **`batraw`** | Serial Monitor ESP32 | Toggle tampilan frame hex mentah UART inverter (`raw`) atau RS485 baterai (`batraw`). |
 | **`params`** | Serial Monitor ESP32 | Audit *read-only* parameter EEPROM BMS Shoto (`cmd 0x06..0x50` & `0x43`) tanpa mengubah isi BMS. |
 | **`help`** | Serial Monitor ESP32 | Menampilkan daftar semua perintah CLI ESP32 yang tersedia. |
-| **`serial_lab.py`** (`autodetect`, `probe`, `capture`, `decode`, `esp-log --csv`, `esp-log --params`) | Terminal PC ([`tools/serial_lab.py`](../../tools/serial_lab.py)) | Utilitas PC untuk mendeteksi protokol Shoto, merekam log Serial ESP32 ke file `.log`, mengekspor data 15 sel ke `.csv`, dan menyimpan hasil audit `params`. |
+| **`serial_lab.py`** (`autodetect`, `probe`, `capture`, `decode`, `esp-log --csv`, `esp-log --params`) | Terminal PC ([`tools/serial_lab.py`](../tools/serial_lab.py)) | Utilitas PC untuk mendeteksi protokol Shoto, merekam log Serial ESP32 ke file `.log`, mengekspor data 15 sel ke `.csv`, dan menyimpan hasil audit `params`. |
 
 ---
 
@@ -165,7 +165,7 @@
 
 | Istilah | Arti dalam proyek |
 |---|---|
-| **PZEM-004T V3.0 100 A dan CT** | Meter AC satu fase (80–260 VAC) dengan header UART TTL terisolasi optocoupler PC817 (`5V/RX/TX/GND`). MCU pengukur hanya aktif saat terminal `L` dan `N` mendapat listrik AC 220 V. Wajib disambungkan ke ESP32 3,3 V melalui **BSS138 Level Shifter (`3.3 V ↔ 5 V`)**. [Wiring PLN IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [Wiring PLN ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Contoh beban AC OUT](diagrams/samoto-energy-pzem-004t-xy-k485.svg) |
+| **PZEM-004T V3.0 100 A dan CT** | Meter AC satu fase (80–260 VAC) dengan header UART TTL terisolasi optocoupler PC817 (`5V/RX/TX/GND`). MCU pengukur hanya aktif saat terminal `L` dan `N` mendapat listrik AC 220 V. Wajib disambungkan ke ESP32 3,3 V melalui **BSS138 Level Shifter (`3.3 V ↔ 5 V`)**. [Wiring PLN IHF6200](../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [Wiring PLN ILS6300](../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Contoh beban AC OUT](diagrams/samoto-energy-pzem-004t-xy-k485.svg) |
 | **BSS138 Level Shifter (`3.3 V ↔ 5 V`)** | Modul konverter logika 2 arah untuk menjembatani `GPIO16/17` ESP32 (`LV = 3,3 V`) dengan optocoupler `PC817` PZEM-004T (`HV = 5 V`). Mencegah kebocoran LED optocoupler saat idle (`5.0 - 3.3 = 1.7 V > Vf`) dan melindungi `GPIO16` dari tegangan 5 V. |
 | **PZEM-017 dan shunt** | Meter DC RS485 (`9600 8N2`) berating maksimal **300 V DC**. Shunt `100 A / 75 mV` dipasang seri di konduktor `PV−`. Firmware memeriksa register holding `0x0003` (`100A / 0x0000`) sebelum menerima data. |
 | **XY-K485 auto-direction** | Konverter UART TTL ke RS485 A/B dengan kontrol arah otomatis (`ENERGY_PV_DE_PIN = -1`, `GPIO23` kosong). Dipakai untuk uji meja PZEM-017 (`GPIO26 TX`, `GPIO27 RX`); untuk panel PV 24/7 disarankan transceiver terisolasi `Waveshare TTL TO RS485 (C)`. |
@@ -180,4 +180,4 @@
 | **Unavailable** | Data terkini gagal dibaca, kedaluwarsa, atau sumber offline. Status ini berbeda dari pengukuran sah bernilai nol. |
 | **Entitas konektivitas monitor** | Binary sensor MQTT Discovery yang membaca `online` atau `offline` dari topik status ESP32. Bisa diuji dengan USB saja. Paket YAML menambahkan sensor pengukuran pada perangkat yang sama. |
 
-[Panduan monitor energi](guides/GUIDE-SAMOTO-ENERGY.md) · [Diagram IHF6200](../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg) · [Diagram ILS6300](../../ils6300/docs/diagrams/ils6300-energy-monitor.svg)
+[Panduan monitor energi](guides/GUIDE-SAMOTO-ENERGY.md) · [Diagram IHF6200](../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg) · [Diagram ILS6300](../ils6300/docs/diagrams/ils6300-energy-monitor.svg)

@@ -172,10 +172,10 @@
   <text x="815" y="909" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART RX</text>
   <line x1="920" y1="904" x2="965" y2="904" stroke="#64748b" stroke-width="5"/>
   <text x="975" y="909" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">GND</text>
-  <a href="../../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg" style="text-decoration:underline">
+  <a href="../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg" style="text-decoration:underline">
     <text x="1100" y="909" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">Arsitektur IHF6200 →</text>
   </a>
-  <a href="../../../ils6300/docs/diagrams/ils6300-energy-monitor.svg" style="text-decoration:underline">
+  <a href="../../ils6300/docs/diagrams/ils6300-energy-monitor.svg" style="text-decoration:underline">
     <text x="1310" y="909" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f766e">Arsitektur ILS6300 →</text>
   </a>
 </svg>

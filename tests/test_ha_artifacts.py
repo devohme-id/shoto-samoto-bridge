@@ -1,4 +1,5 @@
 import json
+import hashlib
 import re
 import shutil
 import subprocess
@@ -12,11 +13,11 @@ except ImportError:
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HA_DIR = REPO_ROOT / "shared" / "homeassistant"
-CODEC_HPP = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "ha_mqtt_codec.hpp"
-CONFIG_H = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "config.h"
-BRIDGE_INO = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "shoto_samoto_bridge.ino"
-PLATFORMIO_INI = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "platformio.ini"
+HA_DIR = REPO_ROOT / "homeassistant"
+CODEC_HPP = REPO_ROOT / "ihf6200" / "firmware" / "shoto_samoto_bridge_ihf6200" / "ha_mqtt_codec.hpp"
+CONFIG_H = REPO_ROOT / "ihf6200" / "firmware" / "shoto_samoto_bridge_ihf6200" / "config.h"
+BRIDGE_INO = REPO_ROOT / "ihf6200" / "firmware" / "shoto_samoto_bridge_ihf6200" / "bridge_source.hpp"
+PLATFORMIO_INI = REPO_ROOT / "ihf6200" / "firmware" / "shoto_samoto_bridge_ihf6200" / "platformio.ini"
 
 BUILTIN_LOVELACE_CARDS = {
     "gauge",
@@ -181,17 +182,18 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
         ino_text = BRIDGE_INO.read_text(encoding="utf-8")
         self.assertIn("POLL_PACKS", ino_text)
 
-        pio_text = PLATFORMIO_INI.read_text(encoding="utf-8")
-        for env_name in (
-            "[env:diy_esp32_wroom32]",
-            "[env:waveshare_esp32s3]",
-            "[env:diy_esp32_wroom32_ils6300]",
-            "[env:waveshare_esp32s3_ils6300]",
-        ):
-            self.assertIn(env_name, pio_text)
-        self.assertIn("-DSITE_PROFILE_ILS6300", pio_text)
+        for site, expect_ils in (("ihf6200", False), ("ils6300", True)):
+            with self.subTest(site=site):
+                pio = (REPO_ROOT / site / "firmware" / f"shoto_samoto_bridge_{site}"
+                       / "platformio.ini").read_text(encoding="utf-8")
+                for env_name in ("[env:diy_esp32_wroom32]", "[env:waveshare_esp32s3]"):
+                    self.assertIn(env_name, pio)
+                if expect_ils:
+                    self.assertIn("-DSITE_PROFILE_ILS6300", pio)
+                else:
+                    self.assertNotIn("-DSITE_PROFILE_ILS6300", pio)
 
-    def test_arduino_bridge_sketches_select_profile_and_use_shared_source(self):
+    def test_arduino_bridge_sketches_select_profile_and_use_local_source(self):
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 sketch_name = f"shoto_samoto_bridge_{site}"
@@ -200,16 +202,11 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
                 self.assertLess(wrapper.index(f"#define SITE_PROFILE_{site.upper()}"),
                                 wrapper.index('#include "config.h"'))
                 self.assertIn('#include "bridge_source.hpp"', wrapper)
-                for name, shared in (
-                    ("bridge_source.hpp", BRIDGE_INO),
-                    ("config.h", CONFIG_H),
-                    ("ha_mqtt_codec.hpp", CODEC_HPP),
-                    ("bridge_protocols.hpp", BRIDGE_INO.with_name("bridge_protocols.hpp")),
-                    ("safety_core.hpp", BRIDGE_INO.with_name("safety_core.hpp")),
-                ):
-                    link = sketch / name
-                    self.assertTrue(link.is_symlink(), link)
-                    self.assertEqual(link.resolve(strict=True), shared)
+                for name in ("bridge_source.hpp", "config.h", "ha_mqtt_codec.hpp",
+                             "bridge_protocols.hpp", "safety_core.hpp"):
+                    path = sketch / name
+                    self.assertTrue(path.is_file(), path)
+                    self.assertFalse(path.is_symlink(), f"{path} must be a real file")
 
     def test_mosquitto_conf_hardening(self):
         conf_path = HA_DIR / "mosquitto" / "mosquitto.conf"
@@ -363,6 +360,67 @@ def walk_lovelace_nodes(
             walk_lovelace_nodes(item, card_types, strings, is_card=is_card)
     elif isinstance(node, str):
         strings.append(node)
+
+
+class TestModelFolderParity(unittest.TestCase):
+    """Kedua folder model memuat salinan kode yang sama; jaga agar tidak menyimpang.
+
+    Sejak `shared/` dihapus, tiap model self-contained. Fail-closed safety
+    (safety_core.hpp) dan codec HA (ha_mqtt_codec.hpp) wajib identik byte demi
+    byte antar model supaya perbaikan pada satu inverter tidak diam-diam
+    meninggalkan inverter lain.
+    """
+
+    BRIDGE_FILES = ("bridge_protocols.hpp", "ha_mqtt_codec.hpp", "safety_core.hpp")
+    MONITOR_FILES = ("pzem_protocol.hpp", "energy_settings.hpp")
+
+    def _pair(self, folder_prefix, name):
+        return tuple(REPO_ROOT / site / "firmware" / f"{folder_prefix}_{site}" / name
+                     for site in ("ihf6200", "ils6300"))
+
+    def test_bridge_sources_identical_across_models(self):
+        for name in self.BRIDGE_FILES + ("bridge_source.hpp", "config.h"):
+            with self.subTest(file=name):
+                ihf, ils = self._pair("shoto_samoto_bridge", name)
+                self.assertTrue(ihf.is_file(), ihf)
+                self.assertTrue(ils.is_file(), ils)
+                self.assertEqual(
+                    hashlib.sha256(ihf.read_bytes()).hexdigest(),
+                    hashlib.sha256(ils.read_bytes()).hexdigest(),
+                    f"{name} diverged between ihf6200 and ils6300; "
+                    "apply the same fix to both model folders",
+                )
+
+    def test_monitor_sources_identical_across_models(self):
+        for name in self.MONITOR_FILES + ("energy_monitor_source.hpp",
+                                          "energy_local.example.h"):
+            with self.subTest(file=name):
+                ihf, ils = self._pair("samoto_energy_monitor", name)
+                self.assertTrue(ihf.is_file(), ihf)
+                self.assertTrue(ils.is_file(), ils)
+                self.assertEqual(
+                    hashlib.sha256(ihf.read_bytes()).hexdigest(),
+                    hashlib.sha256(ils.read_bytes()).hexdigest(),
+                    f"{name} diverged between ihf6200 and ils6300; "
+                    "apply the same fix to both model folders",
+                )
+
+    def test_safety_invariants_present_in_both_models(self):
+        for site in ("ihf6200", "ils6300"):
+            with self.subTest(site=site):
+                bridge = REPO_ROOT / site / "firmware" / f"shoto_samoto_bridge_{site}"
+                core = (bridge / "safety_core.hpp").read_text(encoding="utf-8")
+                # fail-closed: no permission on boot unless an approved policy exists
+                squashed = core.replace(" ", "")
+                self.assertIn("boolapproved=false", squashed)
+                self.assertIn("if(!p.approved", squashed)
+
+                proto = (bridge / "bridge_protocols.hpp").read_text(encoding="utf-8")
+                for marker in ("INHIBIT_NONE", "INHIBIT_POLICY", "INHIBIT_STALE",
+                               "INHIBIT_CRITICAL", "INHIBIT_INCOMPLETE"):
+                    self.assertIn(marker, proto)
+                # 15S LFP topology must stay hard-coded, never 16S
+                self.assertIn("n_cells != 15 && n_cells != 16", proto)
 
 
 class TestShotoLovelaceDashboard(unittest.TestCase):
@@ -1035,8 +1093,8 @@ class TestShotoAutomationsAndScripts(unittest.TestCase):
 
 
 class TestWikiAndDiagnosticDocs(unittest.TestCase):
-    WIKI_PATH = REPO_ROOT / "shared" / "docs" / "WIKI-SHOTO-SAMOTO.html"
-    GUIDE_HA_PATH = REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-HOME-ASSISTANT.md"
+    WIKI_PATH = REPO_ROOT / "docs" / "WIKI-SHOTO-SAMOTO.html"
+    GUIDE_HA_PATH = REPO_ROOT / "docs" / "guides" / "GUIDE-HOME-ASSISTANT.md"
 
     def test_guide_ha_contains_52v_error04_case_study(self):
         guide_text = self.GUIDE_HA_PATH.read_text(encoding="utf-8")
@@ -1104,7 +1162,7 @@ class TestWikiAndDiagnosticDocs(unittest.TestCase):
         self.assertEqual(len(parser.article_ids), 12)
         self.assertEqual(len(set(parser.article_ids)), 12)
         self.assertEqual(parser.toc_targets, parser.article_ids)
-        self.assertIn("../../README.md", parser.document_links)
+        self.assertIn("../README.md", parser.document_links)
         for href in parser.document_links:
             with self.subTest(href=href):
                 self.assertTrue((self.WIKI_PATH.parent / href).exists(), f"Broken Wiki link: {href}")
@@ -1130,7 +1188,8 @@ class TestWikiAndDiagnosticDocs(unittest.TestCase):
             self.assertIn(required_phrase, raw)
 
         # Ensure secrets from secrets.h (if present locally) are never embedded in the Wiki
-        secrets_path = REPO_ROOT / "shared" / "firmware" / "shoto_samoto_bridge" / "secrets.h"
+        secrets_path = (REPO_ROOT / "ihf6200" / "firmware"
+                        / "shoto_samoto_bridge_ihf6200" / "secrets.h")
         if secrets_path.is_file():
             sec_text = secrets_path.read_text(encoding="utf-8")
             for key in ("WIFI_PASS", "MQTT_PASS", "OTA_PASS"):

@@ -1,4 +1,4 @@
-#include "../shared/firmware/samoto_energy_monitor/pzem_protocol.hpp"
+#include "../ihf6200/firmware/samoto_energy_monitor_ihf6200/pzem_protocol.hpp"
 
 #include <cassert>
 #include <cmath>

@@ -125,10 +125,10 @@
   <text x="655" y="887" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART TX</text>
   <line x1="760" y1="882" x2="805" y2="882" stroke="#3b82f6" stroke-width="5"/>
   <text x="815" y="887" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART RX</text>
-  <a href="../../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg" style="text-decoration:underline">
+  <a href="../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg" style="text-decoration:underline">
     <text x="950" y="887" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">Arsitektur IHF6200 →</text>
   </a>
-  <a href="../../../ils6300/docs/diagrams/ils6300-energy-monitor.svg" style="text-decoration:underline">
+  <a href="../../ils6300/docs/diagrams/ils6300-energy-monitor.svg" style="text-decoration:underline">
     <text x="1180" y="887" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f766e">Arsitektur ILS6300 →</text>
   </a>
 </svg>

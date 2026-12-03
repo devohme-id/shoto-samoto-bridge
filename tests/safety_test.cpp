@@ -1,4 +1,4 @@
-#include "../shared/firmware/shoto_samoto_bridge/safety_core.hpp"
+#include "../ihf6200/firmware/shoto_samoto_bridge_ihf6200/safety_core.hpp"
 #include <cassert>
 #include <iostream>
 int main(){

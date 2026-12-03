@@ -16,7 +16,7 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 ## 2. Komisioning ESP32 A (Bridge)
 
 1. Rakit sesuai [ihf6200-bridge.svg](diagrams/ihf6200-bridge.svg) (Samoto Pin 2=`A+`, Pin 1=`B−`; Shoto Pin 1=`A+`, Pin 2=`B−`).
-2. Pastikan `shared/firmware/shoto_samoto_bridge/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
+2. Pastikan `ihf6200/firmware/shoto_samoto_bridge_ihf6200/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
 3. Buka [shoto_samoto_bridge_ihf6200.ino](../firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload.
 4. Di Serial Monitor `115200 baud`, cocokkan versi `v3.4.0`, profil `Inverter=IHF6200`, serta nilai `PollPacks=3` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `params all`. Pastikan `PYL_FULL` & `3/4 packs ONLINE`.
 

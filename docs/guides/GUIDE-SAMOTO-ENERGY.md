@@ -51,7 +51,7 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
 ### Tahap 1 — Verifikasi ESP32 dan MQTT Discovery
 
-1. Buka sketch [IHF6200](../../../ihf6200/firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) atau [ILS6300](../../../ils6300/firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) di Arduino IDE sesuai board yang akan dipakai. Edit `energy_local.h` **di folder sketch itu**. Isi SSID Wi-Fi 2,4 GHz dan kredensial broker di LAN. Broker instalasi proyek memakai `192.168.10.250:1883`. Biarkan kedua macro `ENERGY_SITE_*` berupa komentar dan set ketiga sakelar meter ke 0. Jika sakelar GRID/LOAD belum ada pada file lokal versi lama, keduanya default ke 0.
+1. Buka sketch [IHF6200](../../ihf6200/firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) atau [ILS6300](../../ils6300/firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) di Arduino IDE sesuai board yang akan dipakai. Edit `energy_local.h` **di folder sketch itu**. Isi SSID Wi-Fi 2,4 GHz dan kredensial broker di LAN. Broker instalasi proyek memakai `192.168.10.250:1883`. Biarkan kedua macro `ENERGY_SITE_*` berupa komentar dan set ketiga sakelar meter ke 0. Jika sakelar GRID/LOAD belum ada pada file lokal versi lama, keduanya default ke 0.
 2. Ikuti [pengaturan Arduino IDE](#c-build-dan-instal-firmware). Pasang ESP32 monitor via USB, cocokkan port, pilih **Verify** lalu **Upload**. Buka **Serial Monitor 115200** dan tekan **EN** sekali jika log startup terlewat.
 3. Untuk IHF6200, pastikan muncul urutan log ini. ILS6300 menggunakan suffix `ils6300` pada identitas dan topik.
 
@@ -73,9 +73,9 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
 ### Tahap 2 — Muat paket dan dashboard energi
 
-1. Salin paket **untuk satu inverter yang sudah lulus** ke `/config/packages/` di HAOS. [Paket IHF6200](../../../ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml) · [Paket ILS6300](../../../ils6300/homeassistant/packages/samoto_energy_ils6300.yaml)
+1. Salin paket **untuk satu inverter yang sudah lulus** ke `/config/packages/` di HAOS. [Paket IHF6200](../../ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml) · [Paket ILS6300](../../ils6300/homeassistant/packages/samoto_energy_ils6300.yaml)
 2. Pastikan `homeassistant.packages` di `/config/configuration.yaml` memuat folder tersebut. Ikuti [cara memasang paket](#instalasi-paket-dan-dashboard), jalankan **Check configuration**, lalu restart HA jika konfigurasi valid.
-3. Tambahkan dashboard **baru** bernama **Energi IHF6200** atau **Energi ILS6300**. Tempel YAML model yang sesuai di **Raw configuration editor**. [Dashboard IHF6200](../../../ihf6200/homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) · [Dashboard ILS6300](../../../ils6300/homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml)
+3. Tambahkan dashboard **baru** bernama **Energi IHF6200** atau **Energi ILS6300**. Tempel YAML model yang sesuai di **Raw configuration editor**. [Dashboard IHF6200](../../ihf6200/homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) · [Dashboard ILS6300](../../ils6300/homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml)
 4. Buka tampilan **Langsung** dan **Energi**. Periksa kartu **Status pengukuran** dan entitas `sensor.samoto_energy_ihf6200_pv_status` atau varian ILS6300. Status tampil **PV belum diaktifkan**. Nilai meter fisik masih `unavailable` sampai meter merespons. Data baterai dapat tampil dari bridge Shoto bila bank valid. Abaikan kartu beban pada tahap ini.
 
 **Lulus tahap 2** jika dashboard terbuka, entitas dari paket terdaftar, status PV tampil sesuai konfigurasi, dan entitas konektivitas kembali `on` setelah restart HA. Pendaftaran device dan sensor monitor berada pada perangkat MQTT dengan identitas yang sama.
@@ -83,16 +83,16 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 ### Tahap 3 — Pasang dan uji PZEM-017 untuk PV
 
 1. **Tentukan kelayakan string sebelum memasang meter pada panel.** Teknisi perlu memverifikasi Voc maksimum pada suhu terendah, margin terhadap batas meter, rating isolasi, proteksi DC, dan shunt 100 A yang cocok. PZEM-017 berating hingga 300 V DC. IHF6200 menerima hingga 500 V DC dan vendor mencantumkan Vmp optimal 300–400 V DC. ILS6300 memiliki Voc maksimum 245 V DC menurut vendor. Jika Voc string belum diketahui atau berada di luar batas dengan margin yang ditetapkan teknisi, hentikan tahap PV pada string itu. [Peacefair PZEM-017](https://en.peacefair.cn/product/786.html) · [Samoto IHF6200](https://samoto.co.id/products/ihf-6200/) · [Samoto ILS6300](https://samoto.co.id/products/ils-6300/)
-2. **Untuk uji meja dengan tipe modul yang sama seperti bridge**, gunakan satu XY-K485 pada ESP32 B (`GPIO26 TX → TXD/IN`, `RXD/OUT → GPIO27 RX`, `3V3`, `GND`). Gunakan sumber DC uji bertegangan rendah yang terisolasi dan dibatasi arus. Lepaskan rangkaian uji dari string PV, inverter, dan PLN. **Beri catu 5 V eksternal (>100 mA) ke terminal `5V/GND` port RS485 PZEM-017**, dan jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram uji meja ([IHF6200](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
+2. **Untuk uji meja dengan tipe modul yang sama seperti bridge**, gunakan satu XY-K485 pada ESP32 B (`GPIO26 TX → TXD/IN`, `RXD/OUT → GPIO27 RX`, `3V3`, `GND`). Gunakan sumber DC uji bertegangan rendah yang terisolasi dan dibatasi arus. Lepaskan rangkaian uji dari string PV, inverter, dan PLN. **Beri catu 5 V eksternal (>100 mA) ke terminal `5V/GND` port RS485 PZEM-017**, dan jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram uji meja ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
 3. Anda bisa menguji baca meter **seketika di Serial Monitor (`115200 baud`) dengan perintah `pv` atau `scan pv` bahkan sebelum `ENERGY_ENABLE_PV 1` diaktifkan**. Bila siap menerbitkan ke MQTT, set `ENERGY_ENABLE_PV 1`, isi `ENERGY_PV_DESIGN_VOC_V`, dan biarkan `ENERGY_PV_DE_PIN -1` untuk XY-K485 auto-direction (atau `23` untuk transceiver manual). Upload ulang sketch model yang sama.
 4. Cek log boot `pv UART2 RX=27 TX=26 DE=-1` (atau `DE=23` bila manual). Periksa topik `samoto_energy/ihf6200/pv` atau `samoto_energy/ils6300/pv` dan cari `"ok":true`. Firmware memeriksa setelan shunt 100 A (`0x0003 = 0x0000`) sebelum menerima data ukur.
-5. **Untuk string PV di panel**, gunakan jalur RS485 terisolasi (`Waveshare TTL TO RS485 (C)` atau IC terisolasi) dan catu sisi lapangan terpisah. Teknisi menentukan proteksi, verifikasi bebas tegangan pada bagian yang dikerjakan, dan penempatan shunt. Diagram panel PV: [IHF6200](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) · [Manual PZEM-017](https://www.rcscomponents.kiev.ua/datasheets/pzem-017%20-datasheet.pdf)
+5. **Untuk string PV di panel**, gunakan jalur RS485 terisolasi (`Waveshare TTL TO RS485 (C)` atau IC terisolasi) dan catu sisi lapangan terpisah. Teknisi menentukan proteksi, verifikasi bebas tegangan pada bagian yang dikerjakan, dan penempatan shunt. Diagram panel PV: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) · [Manual PZEM-017](https://www.rcscomponents.kiev.ua/datasheets/pzem-017%20-datasheet.pdf)
 
 **Lulus uji meja** jika perintah `pv` / MQTT membalas selama beberapa siklus dan tegangannya sesuai sumber uji. **Lulus tahap 3 pada instalasi** jika pembacaan PV dari string yang sudah lolos verifikasi sesuai acuan dan MQTT stabil. Jika `shunt_unreadable`, periksa catu 5 V port RS485, Micro-USB (bila `<7 V`), A/B, dan fungsi TX/RX. Jika `shunt_mismatch`, verifikasi setelan meter serta shunt fisik 100 A. Jika `above_design_voc`, hentikan pengukuran pada string dan minta teknisi memeriksa desain serta hasil ukur. GPIO32/33 tetap kosong.
 
 ### Tahap 4 — Pasang dan uji PZEM-004T untuk PLN
 
-1. Siapkan **PZEM-004T V3.0 100 A dengan CT**, **1× modul BSS138 4-Channel Logic Level Shifter (`3.3 V ↔ 5 V`)**, dan catu `5 V` stabil. Untuk kabel sangat jauh (`>1–2 m`), lihat [opsi dua XY-K485 dan isolator UART](#opsi-pln-dengan-dua-xy-k485) atau gunakan `PZEM-016` (native RS485). Teknisi memasang referensi `L/N` pada cabang **PLN masuk/AC IN** (wajib aktif AC 220 V agar MCU PZEM menyala!) serta CT menjepit **satu penghantar fase (`L`)** saja. Diagram PLN BSS138: [IHF6200](../../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300](../../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Manual PZEM-004T V3.0](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)
+1. Siapkan **PZEM-004T V3.0 100 A dengan CT**, **1× modul BSS138 4-Channel Logic Level Shifter (`3.3 V ↔ 5 V`)**, dan catu `5 V` stabil. Untuk kabel sangat jauh (`>1–2 m`), lihat [opsi dua XY-K485 dan isolator UART](#opsi-pln-dengan-dua-xy-k485) atau gunakan `PZEM-016` (native RS485). Teknisi memasang referensi `L/N` pada cabang **PLN masuk/AC IN** (wajib aktif AC 220 V agar MCU PZEM menyala!) serta CT menjepit **satu penghantar fase (`L`)** saja. Diagram PLN BSS138: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Manual PZEM-004T V3.0](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)
 2. Pada sisi data, hubungkan lewat **BSS138 Level Shifter**:
    - Sisi `LV`: `LV ← 3V3 ESP32`, `LV1 ← GPIO17 (TX1)`, `LV2 → GPIO16 (RX1)`, `GND ↔ GND ESP32`.
    - Sisi `HV`: `HV ← 5V`, `HV1 → RX PZEM-004T`, `HV2 ← TX PZEM-004T`, `GND ↔ GND PZEM-004T`.
@@ -144,18 +144,18 @@ Gunakan PZEM-004T pada tahap PLN setelah tahap PV lulus. Kanal beban tetap nonak
 
 ### Lembar wiring
 
-Semua diagram memakai **ESP32 B monitor terpisah** (`samoto_energy_monitor`) yang telah **dipisah dedicated per inverter** (`ihf6200/docs/diagrams/` dan `ils6300/docs/diagrams/`), sementara diagram opsi generik tetap berada di `shared/docs/diagrams/`.
+Semua diagram memakai **ESP32 B monitor terpisah** (`samoto_energy_monitor`) yang telah **dipisah dedicated per inverter** (`ihf6200/docs/diagrams/` dan `ils6300/docs/diagrams/`), sementara diagram opsi generik tetap berada di `docs/diagrams/`.
 
 | Lembar | Yang diperlihatkan |
 |---|---|
-| **Arsitektur lengkap 2 ESP32 (`IHF6200` & `ILS6300`)** | [IHF6200 Energy Monitor](../../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg) · [ILS6300 Energy Monitor](../../../ils6300/docs/diagrams/ils6300-energy-monitor.svg) |
-| **Wiring utama PLN: PZEM-004T V3.0 ↔ BSS138 ↔ ESP32 B** | [IHF6200 PLN BSS138](../../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300 PLN BSS138](../../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) |
-| **Uji meja PV: PZEM-017 ↔ 1× XY-K485 ↔ ESP32 B** | [IHF6200 Uji Meja PV](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300 Uji Meja PV](../../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg) |
-| **Wiring panel PV permanen: PZEM-017 + Shunt 100 A** | [IHF6200 Panel PV](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300 Panel PV](../../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) |
+| **Arsitektur lengkap 2 ESP32 (`IHF6200` & `ILS6300`)** | [IHF6200 Energy Monitor](../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg) · [ILS6300 Energy Monitor](../../ils6300/docs/diagrams/ils6300-energy-monitor.svg) |
+| **Wiring utama PLN: PZEM-004T V3.0 ↔ BSS138 ↔ ESP32 B** | [IHF6200 PLN BSS138](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300 PLN BSS138](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) |
+| **Uji meja PV: PZEM-017 ↔ 1× XY-K485 ↔ ESP32 B** | [IHF6200 Uji Meja PV](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300 Uji Meja PV](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg) |
+| **Wiring panel PV permanen: PZEM-017 + Shunt 100 A** | [IHF6200 Panel PV](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300 Panel PV](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) |
 | [Opsi PLN jarak jauh (`>1–2 m`): 2× XY-K485 + Isolator](../diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg) | Opsi generik memakai spare XY-K485 untuk bus RS485 jarak jauh ke PZEM-004T (atau ganti ke PZEM-016). |
 | [Kanal cadangan beban AC OUT (GPIO32/33, Ditunda)](../diagrams/samoto-energy-pzem-004t-xy-k485.svg) | Rancangan masa depan cabang beban AC OUT lewat UART0 mux & Waveshare TTL TO RS485 (C). |
 
-> Panduan & diagram spesifik per unit: **[GUIDE-IHF6200.md](../../../ihf6200/docs/GUIDE-IHF6200.md)** · **[GUIDE-ILS6300.md](../../../ils6300/docs/GUIDE-ILS6300.md)**
+> Panduan & diagram spesifik per unit: **[GUIDE-IHF6200.md](../../ihf6200/docs/GUIDE-IHF6200.md)** · **[GUIDE-ILS6300.md](../../ils6300/docs/GUIDE-ILS6300.md)**
 
 Lembar utama di atas menggantikan rancangan lama TTL langsung `3.3V↔5V` agar optocoupler `PC817` pada PZEM-004T bekerja benar dan `GPIO16` terlindung dari tegangan `5 V`. AC OUT (`GPIO32/33`) tetap dicadangkan.
 
@@ -200,7 +200,7 @@ Pada transceiver RS485 manual, hubungkan DI ke TX, RO ke RX, serta DE dan /RE ke
 
 ### Wiring uji meja PZEM-017 dengan XY-K485
 
-Gunakan varian XY-K485 auto-direction dengan logika 3,3 V yang sudah diverifikasi, seperti unit yang didokumentasikan untuk bridge. XY-K485 ini non-isolated. Untuk string PV aktual, teknisi menentukan isolasi dan proteksi seluruh jalur ukur dan komunikasi. [Referensi modul bridge](GUIDE-A-DIY.md#a011-peringatan-keras-khusus-xy-k485-jangan-dilanggar) · Diagram uji meja: [IHF6200](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)
+Gunakan varian XY-K485 auto-direction dengan logika 3,3 V yang sudah diverifikasi, seperti unit yang didokumentasikan untuk bridge. XY-K485 ini non-isolated. Untuk string PV aktual, teknisi menentukan isolasi dan proteksi seluruh jalur ukur dan komunikasi. [Referensi modul bridge](GUIDE-A-DIY.md#a011-peringatan-keras-khusus-xy-k485-jangan-dilanggar) · Diagram uji meja: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)
 
 | Dari | Ke | Fungsi |
 |---|---|---|
@@ -241,15 +241,15 @@ Huruf `R` di akhir nomor pemesanan menunjukkan kemasan tape-and-reel. Pinout tet
 1. **ESP32 ke SC16IS752.** Diagram memakai Waveshare Serial Expansion HAT sebagai acuan konkret. Hubungkan `GPIO21 SDA → pin fisik 3`, `GPIO22 SCL → pin fisik 5`, `3V3-L → pin fisik 1`, dan `GND-L → pin fisik 6`. HAT bekerja pada 3,3 V dan memakai frekuensi kristal 14,7456 MHz. Untuk HAT dengan A0/A1 default ke 3,3 V, pindai alamat I²C `0x48` dalam format 7-bit. Mulai dari 100 kHz dengan kabel pendek dan pull-up HAT ke 3,3 V. Diagram memakai polling, sehingga IRQ kosong. Untuk papan SC16IS752 lain, ikuti label dan skema unit untuk mode I²C, catu, pull-up, alamat, dan frekuensi kristal. Pin fisik HAT dan nomor kaki IC mengacu pada dua hal berbeda. [Manual HAT Waveshare](https://files.waveshare.com/upload/7/78/Serial_Expansion_HAT_User_Manual_EN.pdf) · [Datasheet SC16IS752](https://www.nxp.com/docs/en/data-sheet/SC16IS752_SC16IS762.pdf)
 2. **Kanal A untuk PV.** Gunakan ISO3082DW sebagai transceiver RS485 half-duplex terisolasi. Hubungkan GPIO23 ke `DE` pin 5 dan `/RE` pin 4, dengan pull-down 10 kΩ ke `GND-L` agar mulai dalam mode terima. Hubungkan `VCC1` pin 1 ke `3V3-L`, dan kaki `GND1` 2, 7, 8 ke `GND-L`. Hubungkan `VCC2` pin 16 dan pin `5V` komunikasi PZEM-017 ke **5V-PV**. Kaki `GND2` 9, 10, 15 dan `GND` komunikasi PZEM-017 memakai **GND-PV**. Gunakan kapasitas catu yang mencakup kebutuhan port meter dan transceiver. Pasang 100 nF dari tiap VCC ke GND sisinya, dekat IC. Pin 11 dan 14 NC. Gunakan pasangan pilin A/B dan cocokkan polaritas serta terminasi dengan modul fisik. Firmware mengaktifkan GPIO23 hanya saat mengirim dan menunggu FIFO **serta register geser TX** kosong sebelum kembali menerima. [ISO3082DW](https://www.ti.com/lit/ds/symlink/iso3082.pdf) · [Manual PZEM-017](https://downloads.vodnici.net/uploads/wpforo/attachments/214/6221-Peacefair-PZEM-003-DC-elektromr.pdf)
 3. **Kanal B untuk PLN.** Pada ISO7721D paket SOIC-8, sambungkan `TXDB → INB` pin 3, `OUTB` pin 6 ke `RX` meter, `TX` meter ke `INA` pin 7, dan `OUTA` pin 2 ke `RXDB`. `VCC1` pin 1 dan `GND1` pin 4 memakai `3V3-L`/`GND-L`. `VCC2` pin 8 dan `GND2` pin 5 memakai **5V-PLN/GND-PLN**, bersama header `5V/GND` meter. Pasang 100 nF pada masing-masing sisi. Pilih ISO7721D dengan output default HIGH agar UART idle HIGH. [ISO7721D](https://www.ti.com/lit/ds/symlink/iso7721.pdf) · [Manual PZEM-004T](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)
-4. **Catu dan pengujian.** `GND-L`, `GND-PV`, dan `GND-PLN` adalah tiga domain. Gunakan catu meter terisolasi dengan keluaran yang independen. Catu 5 V pada USB hanya untuk ESP32. Verifikasi kapasitas regulator 3,3 V untuk semua modul sisi logika. Teknisi memeriksa instalasi, isolasi, proteksi dan rating sebelum memasang rangkaian di panel. Untuk pengukuran, ikuti titik ukur PV dan shunt ([IHF6200](../../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg)) dan [AC IN PLN dan CT](../diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg). Kedua lembar titik ukur memakai antarmuka komunikasi masing-masing. Untuk rancangan gabungan 1-MCU dengan SC16IS752, ikuti spesifikasi pin I²C di atas pada sisi data.
+4. **Catu dan pengujian.** `GND-L`, `GND-PV`, dan `GND-PLN` adalah tiga domain. Gunakan catu meter terisolasi dengan keluaran yang independen. Catu 5 V pada USB hanya untuk ESP32. Verifikasi kapasitas regulator 3,3 V untuk semua modul sisi logika. Teknisi memeriksa instalasi, isolasi, proteksi dan rating sebelum memasang rangkaian di panel. Untuk pengukuran, ikuti titik ukur PV dan shunt ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg)) dan [AC IN PLN dan CT](../diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg). Kedua lembar titik ukur memakai antarmuka komunikasi masing-masing. Untuk rancangan gabungan 1-MCU dengan SC16IS752, ikuti spesifikasi pin I²C di atas pada sisi data.
 
 Mulai dengan uji I²C dan baca kedua meter di meja. Gunakan firmware gabungan yang memprioritaskan respons inverter, menjaga fungsi bridge tetap read-only ke Shoto, dan mempertahankan fail-closed saat data BMS kedaluwarsa. Uji timeout meter dan reconnect MQTT sambil memantau latensi bridge. Firmware monitor yang ada memakai UART ESP32 langsung. Rancangan SC16IS752 ini belum diterapkan dan belum diuji fisik.
 
 ## C. Build dan instal firmware
 
-1. Untuk **Arduino IDE**, pilih sketch sesuai inverter dari tabel di bawah. Di folder sketch yang dipilih, siapkan **`energy_local.h`** dari `energy_local.example.h`, atau salin pengaturan Wi‑Fi dan MQTT dari [folder monitor umum](../../firmware/samoto_energy_monitor/). Gunakan file lokal tiap sketch untuk setelan meter dan PV masing-masing inverter. Git mengabaikan semua file `energy_local.h` tersebut. Pertahankan struktur repositori karena sketch memakai symlink ke kode bersama.
+1. Untuk **Arduino IDE**, pilih sketch sesuai inverter dari tabel di bawah. Di folder sketch yang dipilih, siapkan **`energy_local.h`** dari `energy_local.example.h`, atau salin pengaturan Wi‑Fi dan MQTT dari [folder monitor umum](../../ihf6200/firmware/samoto_energy_monitor_ihf6200). Gunakan file lokal tiap sketch untuk setelan meter dan PV masing-masing inverter. Git mengabaikan semua file `energy_local.h` tersebut. Pertahankan struktur repositori karena sketch memakai symlink ke kode bersama.
 2. Biarkan kedua baris `ENERGY_SITE_*` dalam `energy_local.h` berupa komentar. Sketch bernama menentukan profil. Instal **PubSubClient**, pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, upload **115200**, dan pilih port USB ESP32 monitor.
-3. Untuk **PlatformIO**, gunakan [folder monitor umum](../../firmware/samoto_energy_monitor/) dan siapkan `energy_local.h` di folder tersebut. Biarkan kedua baris `ENERGY_SITE_*` berupa komentar. Environment memilih profil. Gunakan satu environment per board.
+3. Untuk **PlatformIO**, gunakan [folder monitor umum](../../ihf6200/firmware/samoto_energy_monitor_ihf6200) dan siapkan `energy_local.h` di folder tersebut. Biarkan kedua baris `ENERGY_SITE_*` berupa komentar. Environment memilih profil. Gunakan satu environment per board.
 
    ```bash
    pio run -d firmware/samoto_energy_monitor -e energy_ihf6200 -t upload
@@ -262,8 +262,8 @@ Mulai dengan uji I²C dan baca kedua meter di meja. Gunakan firmware gabungan ya
 
 | Profil | Sketch Arduino IDE | MQTT client ID | Prefix meter | Sumber baterai |
 |---|---|---|---|---|
-| IHF6200 | [samoto_energy_monitor_ihf6200.ino](../../../ihf6200/firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto-energy-ihf6200` | `samoto_energy/ihf6200` | `shoto_bridge/ihf6200/bank` |
-| ILS6300 | [samoto_energy_monitor_ils6300.ino](../../../ils6300/firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto-energy-ils6300` | `samoto_energy/ils6300` | `shoto_bridge/ils6300/bank` |
+| IHF6200 | [samoto_energy_monitor_ihf6200.ino](../../ihf6200/firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto-energy-ihf6200` | `samoto_energy/ihf6200` | `shoto_bridge/ihf6200/bank` |
+| ILS6300 | [samoto_energy_monitor_ils6300.ino](../../ils6300/firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto-energy-ils6300` | `samoto_energy/ils6300` | `shoto_bridge/ils6300/bank` |
 
 **Jika kompilasi berhenti pada `ENERGY_SITE`**, sketch umum `samoto_energy_monitor.ino` memerlukan satu macro profil aktif di `energy_local.h` saat dibuka langsung di Arduino IDE. Pesan lama `Select exactly one ENERGY_SITE profile` muncul ketika kedua macro berupa komentar atau keduanya aktif. Pindah ke sketch bernama dan biarkan kedua macro di file lokal tetap dikomentari.
 
@@ -323,8 +323,8 @@ Folder `homeassistant/packages/` di repositori adalah sumber file. Salin paket k
 
 | Unit | Paket HA | Dashboard |
 |---|---|---|
-| IHF6200 | [samoto_energy_ihf6200.yaml](../../../ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml) | [samoto_energy_ihf6200_dashboard.yaml](../../../ihf6200/homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) |
-| ILS6300 | [samoto_energy_ils6300.yaml](../../../ils6300/homeassistant/packages/samoto_energy_ils6300.yaml) | [samoto_energy_ils6300_dashboard.yaml](../../../ils6300/homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) |
+| IHF6200 | [samoto_energy_ihf6200.yaml](../../ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml) | [samoto_energy_ihf6200_dashboard.yaml](../../ihf6200/homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) |
+| ILS6300 | [samoto_energy_ils6300.yaml](../../ils6300/homeassistant/packages/samoto_energy_ils6300.yaml) | [samoto_energy_ils6300_dashboard.yaml](../../ils6300/homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) |
 
 ### Tampilan dashboard
 
@@ -332,8 +332,8 @@ PNG berikut dirender dari YAML di atas menggunakan kartu dan tab bawaan Home Ass
 
 | Dashboard | Langsung | Energi |
 |---|---|---|
-| IHF6200 | [Buka PNG Langsung](../../../ihf6200/docs/screenshots/samoto-energy-ihf6200-langsung.png) | [Buka PNG Energi](../../../ihf6200/docs/screenshots/samoto-energy-ihf6200-energi.png) |
-| ILS6300 | [Buka PNG Langsung](../../../ils6300/docs/screenshots/samoto-energy-ils6300-langsung.png) | [Buka PNG Energi](../../../ils6300/docs/screenshots/samoto-energy-ils6300-energi.png) |
+| IHF6200 | [Buka PNG Langsung](../../ihf6200/docs/screenshots/samoto-energy-ihf6200-langsung.png) | [Buka PNG Energi](../../ihf6200/docs/screenshots/samoto-energy-ihf6200-energi.png) |
+| ILS6300 | [Buka PNG Langsung](../../ils6300/docs/screenshots/samoto-energy-ils6300-langsung.png) | [Buka PNG Energi](../../ils6300/docs/screenshots/samoto-energy-ils6300-energi.png) |
 
 ### Instalasi paket dan dashboard
 

@@ -1,6 +1,6 @@
 # Panduan Lengkap Step-by-Step: Integrasi BMS Shoto <-> Samoto ke Home Assistant (Mini PC + LAN + IP Publik)
 
-[Peta repositori](../../../README.md) · [Panduan hardware](GUIDE.md) · [Wiki offline](../WIKI-SHOTO-SAMOTO.html)
+[Peta repositori](../../README.md) · [Panduan hardware](GUIDE.md) · [Wiki offline](../WIKI-SHOTO-SAMOTO.html)
 
 Panduan ini menjelaskan langkah demi langkah dari nol sampai sistem siap dipantau dan dikontrol 24/7 melalui **Home Assistant** di **Mini PC** — baik saat Anda berada di rumah (**jaringan lokal/LAN**) maupun dari luar kota (**jarak jauh via IP Publik** menggunakan *port forwarding* router yang aman).
 
@@ -58,7 +58,7 @@ flowchart LR
 ### Checklist Persiapan
 - [ ] **Mini PC x86_64** (Intel N100/Celeron/i3/i5 atau Ryzen, minimal RAM `4 GB`, SSD `32 GB+`, **wajib terhubung ke router via kabel LAN RJ45** agar stabil 24/7).
 - [ ] **Flashdisk USB minimal `8 GB`** + laptop/PC untuk membuat installer Home Assistant.
-- [ ] **ESP32 Bridge** yang sudah terpasang kabel RS485 ke baterai Shoto & inverter Samoto (mengacu diagram bridge [IHF6200](../../../ihf6200/docs/diagrams/ihf6200-bridge.svg) atau [ILS6300](../../../ils6300/docs/diagrams/ils6300-bridge.svg)), dalam jangkauan sinyal **Wi-Fi 2.4 GHz** yang stabil.
+- [ ] **ESP32 Bridge** yang sudah terpasang kabel RS485 ke baterai Shoto & inverter Samoto (mengacu diagram bridge [IHF6200](../../ihf6200/docs/diagrams/ihf6200-bridge.svg) atau [ILS6300](../../ils6300/docs/diagrams/ils6300-bridge.svg)), dalam jangkauan sinyal **Wi-Fi 2.4 GHz** yang stabil.
 - [ ] **IP Publik aktif dari ISP** + login admin Router ISP (Mikrotik / Huawei ONT / ZTE / TP-Link).
 - [ ] *(Sangat Disarankan)* Nama **domain / subdomain** atau akun gratis **DuckDNS** (`namapltssaya.duckdns.org`) yang diarahkan ke IP Publik agar sertifikat HTTPS (gembok hijau browser) terbit otomatis dan aplikasi HP Android/iOS berfungsi tanpa error sertifikat.
 
@@ -151,7 +151,7 @@ Gunakan opsi ini **hanya jika** Mini PC sudah menjalankan Ubuntu/Debian untuk ap
 ## Bab 5: Konfigurasi & Flash Firmware ESP32 Bridge (Mode Home Assistant)
 
 ### 1. Siapkan Kredensial Wi-Fi & MQTT (`secrets.h`)
-1. Masuk ke folder firmware [firmware/shoto_samoto_bridge/](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino).
+1. Masuk ke folder firmware [firmware/shoto_samoto_bridge/](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp).
 2. Salin berkas contoh `secrets.h.example` menjadi `secrets.h`:
    ```cpp
    #define WIFI_SSID       "NAMA_WIFI_RUMAH_24GHZ"
@@ -173,8 +173,8 @@ Gunakan opsi ini **hanya jika** Mini PC sudah menjalankan Ubuntu/Debian untuk ap
 
 | Inverter | Sketch Arduino IDE | Client ID | Topik MQTT |
 |---|---|---|---|
-| IHF6200 | [shoto_samoto_bridge_ihf6200.ino](../../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_ihf6200_esp32` | `shoto_bridge/ihf6200` |
-| ILS6300 | [shoto_samoto_bridge_ils6300.ino](../../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_ils6300_esp32` | `shoto_bridge/ils6300` |
+| IHF6200 | [shoto_samoto_bridge_ihf6200.ino](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_ihf6200_esp32` | `shoto_bridge/ihf6200` |
+| ILS6300 | [shoto_samoto_bridge_ils6300.ino](../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_ils6300_esp32` | `shoto_bridge/ils6300` |
 
 Kedua file `.ino` memilih profilnya sendiri dan mengambil versi firmware yang sama lewat symlink `bridge_source.hpp` ke sumber bersama. Buka sketch di folder modelnya dengan struktur repositori utuh. Build menolak kombinasi dua profil. Setelah setiap perubahan bridge, kompilasi kedua sketch dan cocokkan profil serta topik MQTT sebelum flash.
 
@@ -220,7 +220,7 @@ Upload ulang hanya ESP32 kedua dengan sketch `shoto_samoto_bridge_ils6300.ino` d
 
 Untuk pemeriksaan RS485 sesudah pack dipasang, cek `[PACK+]` untuk alamat 1 dan 2 pada ILS6300 serta `[BAT TBD_BINARY] packs=2 valid=YES`. Perintah Serial `diag` memperlihatkan apakah polling inverter berjalan (`63H/61H/62H`, `inhibit=0`, `mtxMiss=0`). Discovery tetap dapat dikirim sebelum baterai dan inverter berkomunikasi.
 
-**Jika IHF6200 bergantian 3 dan 0 pack saat kedua perangkat sudah terdaftar**, cek **ESP32 IP Address**, **Inverter Mode**, dan **Bank Valid** pada Activity HA. Pada 28 November 2026, satu entitas IP IHF6200 berganti antara `192.168.31.137` dengan `IDLE_OTHER` dan `192.168.31.141` dengan `PYL_FULL`. Cocokkan alamat yang tidak diharapkan dengan MAC pada lease DHCP dan cek Client ID di log Mosquitto sebelum memilih board untuk upload ulang. Gunakan log broker untuk membedakan dua klien yang saling memutus sesi dari dua klien dengan ID berbeda yang memakai topik sama. [Laporan kejadian IHF6200](../../../ihf6200/docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md)
+**Jika IHF6200 bergantian 3 dan 0 pack saat kedua perangkat sudah terdaftar**, cek **ESP32 IP Address**, **Inverter Mode**, dan **Bank Valid** pada Activity HA. Pada 28 November 2026, satu entitas IP IHF6200 berganti antara `192.168.31.137` dengan `IDLE_OTHER` dan `192.168.31.141` dengan `PYL_FULL`. Cocokkan alamat yang tidak diharapkan dengan MAC pada lease DHCP dan cek Client ID di log Mosquitto sebelum memilih board untuk upload ulang. Gunakan log broker untuk membedakan dua klien yang saling memutus sesi dari dua klien dengan ID berbeda yang memakai topik sama. [Laporan kejadian IHF6200](../../ihf6200/docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md)
 
 ### 5. Ganti ESP32 pada ILS6300
 
@@ -234,7 +234,7 @@ Satu sketch mendukung dua profil build dan satu ESP32 melayani satu inverter. Gu
 Mosquitto mengganti sesi lama dengan sesi baru yang memakai Client ID sama. Firmware mencoba menyambung ulang, sehingga kedua board bisa bergantian memutus sesi satu sama lain. Baris `[HA MQTT] Connected` menunjukkan koneksi berhasil pada saat itu. Pesan tersebut tidak menampilkan profil.
 
 1. Matikan spare yang memakai profil default. Catat **Bridge Mode**, **Dynamic Pack Discovery**, dan batas kebijakan pada View 4 ILS6300 lama. Pengaturan runtime berada di NVS masing-masing board.
-2. Siapkan spare dengan profil ILS6300 dan pastikan spare belum bisa mencapai broker selama ILS6300 lama masih online. Di Arduino IDE, buka [shoto_samoto_bridge_ils6300.ino](../../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino). Di PlatformIO, pilih environment `diy_esp32_wroom32_ils6300` untuk ESP32 DevKit biasa, atau `waveshare_esp32s3_ils6300` untuk Waveshare S3. Pilih port USB spare dengan mencocokkan port yang muncul saat board dicolok.
+2. Siapkan spare dengan profil ILS6300 dan pastikan spare belum bisa mencapai broker selama ILS6300 lama masih online. Di Arduino IDE, buka [shoto_samoto_bridge_ils6300.ino](../../ils6300/firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino). Di PlatformIO, pilih environment `diy_esp32_wroom32_ils6300` untuk ESP32 DevKit biasa, atau `waveshare_esp32s3_ils6300` untuk Waveshare S3. Pilih port USB spare dengan mencocokkan port yang muncul saat board dicolok.
 3. Pada jadwal pemeliharaan ILS6300, matikan bridge ILS6300 lama dan lepaskan dari kedua jalur RS485. Pada penggantian DevKit dengan DevKit, pertahankan jalur **BAT** ke BMS pada TX17/RX16 dan **INV** ke inverter pada TX26/RX27. Pindahkan sambungan dalam keadaan tanpa daya, lalu nyalakan hanya pengganti untuk ILS6300. Pertahankan board lama dalam keadaan mati agar siap dipasang kembali bila verifikasi gagal.
 4. Di HA, periksa `shoto_bridge/ils6300/status`, `/diag` dan `/bank`. Pastikan `online`, satu IP dengan uptime bertambah, `PYL_FULL` ketika polling inverter berjalan, serta `packs=2` dan `valid=true` untuk bank ILS6300 saat ini. Cocokkan kebijakan di View 4, lalu pastikan IHF6200 tetap melaporkan 3 pack valid di topiknya. Bila kembali ke board lama, matikan dan lepaskan pengganti sebelum menyalakan board lama.
 
@@ -254,22 +254,22 @@ Agar monitoring **IHF6200** dan **ILS6300** terpisah rapi di menu sidebar Home A
    - Buka **Settings → Dashboards → + Add Dashboard → New dashboard from scratch**.
    - Isi **Title:** `PLTS IHF6200`, **Icon:** `mdi:battery-charging-high`, URL slug (mis. `shoto-ihf6200`), centang **Show in sidebar** → **Create**.
    - Buka dashboard `PLTS IHF6200` → klik ikon **Pensil (Edit)** di pojok kanan atas → klik ikon **titik tiga (`⋮`)** → **Raw configuration editor**.
-   - Hapus isi default, salin seluruh isi [shoto_ihf6200_dashboard.yaml](../../../ihf6200/homeassistant/dashboards/shoto_ihf6200_dashboard.yaml) → tempelkan → klik **Save** → **Done**.
+   - Hapus isi default, salin seluruh isi [shoto_ihf6200_dashboard.yaml](../../ihf6200/homeassistant/dashboards/shoto_ihf6200_dashboard.yaml) → tempelkan → klik **Save** → **Done**.
 
 2. **Buat Dashboard #2 — Inverter `ILS6300`:**
    - Ulangi **Settings → Dashboards → + Add Dashboard → New dashboard from scratch**.
    - Isi **Title:** `PLTS ILS6300`, **Icon:** `mdi:solar-power`, URL slug (mis. `shoto-ils6300`), centang **Show in sidebar** → **Create**.
    - Buka dashboard `PLTS ILS6300` → ikon **Pensil (Edit)** → **titik tiga (`⋮`)** → **Raw configuration editor**.
-   - Salin seluruh isi [shoto_ils6300_dashboard.yaml](../../../ils6300/homeassistant/dashboards/shoto_ils6300_dashboard.yaml) → tempelkan → klik **Save** → **Done**.
+   - Salin seluruh isi [shoto_ils6300_dashboard.yaml](../../ils6300/homeassistant/dashboards/shoto_ils6300_dashboard.yaml) → tempelkan → klik **Save** → **Done**.
 
 3. **Pasang Otomasi & Script Kedua Inverter Secara Bersamaan (Tanpa Bentrok):**
    Seluruh ID otomasi, alias, `notification_id`, dan nama script antara IHF6200 dan ILS6300 sudah dipisah total:
    - **Cara cepat lewat File Editor / Studio Code di `/config/`:**
      Salin 4 file berikut dari folder `ihf6200/homeassistant/` dan `ils6300/homeassistant/` ke `/config/` di Home Assistant:
-     - [automations_shoto_ihf6200.yaml](../../../ihf6200/homeassistant/automations_shoto_ihf6200.yaml) *(IHF6200)*
-     - [automations_shoto_ils6300.yaml](../../../ils6300/homeassistant/automations_shoto_ils6300.yaml) *(ILS6300)*
-     - [scripts_shoto_ihf6200.yaml](../../../ihf6200/homeassistant/scripts_shoto_ihf6200.yaml) *(IHF6200)*
-     - [scripts_shoto_ils6300.yaml](../../../ils6300/homeassistant/scripts_shoto_ils6300.yaml) *(ILS6300)*
+     - [automations_shoto_ihf6200.yaml](../../ihf6200/homeassistant/automations_shoto_ihf6200.yaml) *(IHF6200)*
+     - [automations_shoto_ils6300.yaml](../../ils6300/homeassistant/automations_shoto_ils6300.yaml) *(ILS6300)*
+     - [scripts_shoto_ihf6200.yaml](../../ihf6200/homeassistant/scripts_shoto_ihf6200.yaml) *(IHF6200)*
+     - [scripts_shoto_ils6300.yaml](../../ils6300/homeassistant/scripts_shoto_ils6300.yaml) *(ILS6300)*
      Lalu tambahkan baris *named include* ini di `/config/configuration.yaml`:
      ```yaml
      automation shoto_ihf6200: !include automations_shoto_ihf6200.yaml
@@ -345,7 +345,7 @@ Harga acuan adalah harga yang ditampilkan sumber untuk listing atau varian terse
 | USB–RS232 DB9 CH340/HL-340 | Rp55.000–60.000 | Pilot COM IHF6200 setelah kabel, jenis konektor, pinout dan protokol dicek. Pilih level RS232. [Shopee Rp55.000](https://shopee.co.id/Kabel-Adapter-USB-to-Serial-RS232-UART-DB9-MALE-HL-340-HL340-CH340-HL-340-HL340-USB-to-Serial-RS232-i.352308685.51752619634) · [Shopee Rp60.000](https://shopee.co.id/Kabel-USB-TO-Serial-UART-RS232-Male-DB9-Adapter-Konverter-HL-340-CH340-i.21375728.23461304629) |
 | UGREEN USB–RS232 DB9 20201 | Rp139.000 | Alternatif USB–RS232 dengan DB9 female. Tetap perlu kabel sesuai port inverter. [Shopee](https://shopee.co.id/UGREEN-Converter-Adapter-Kabel-USB-to-Serial-DB9-RS232-Female-20201-i.1082522935.24450449463) |
 | ESP32 DevKit + MAX3232 | Rp75.000 + Rp9.000–10.500 | Alternatif pembaca Wi-Fi untuk port RS232 yang jauh dari Mini PC. Memerlukan firmware pembaca khusus dan verifikasi level serta isolasi untuk instalasi tetap. [ESP32](https://shopee.co.id/ESP32-DevKit-V1-DOIT-ESP-32-WROOM-32-30-Pin-Type-C-CP2102-CH340-NodeMCU-WiFi-Bluetooth-BLE-IoT-Development-Board-i.1928431343.51067781603) · [MAX3232](https://shopee.co.id/MAX3232-RS232-to-TTL-Serial-Port-Converter-module-DB9-Connector-i.65450634.12542395086) |
-| Autonics SCM-US48I yang ada | Rp0 untuk reuse | Gunakan sebagai USB–RS485 meter PLN jika sudah bebas dari kebutuhan servis lain. [Inventaris hardware proyek](../../../PROJECT_CONTEXT.md) |
+| Autonics SCM-US48I yang ada | Rp0 untuk reuse | Gunakan sebagai USB–RS485 meter PLN jika sudah bebas dari kebutuhan servis lain. [Inventaris hardware proyek](../../PROJECT_CONTEXT.md) |
 | Kabel USB–RS485 untuk PZEM | Rp63.000 | Adaptor murah untuk cek kompatibilitas. Isolasi galvanik belum terverifikasi dari listing ini. [AMSAN](https://amsanelectronics.com/shop/usb-to-rs485-kabel-converter-adapter-peacefair-pzem/) |
 | Waveshare USB TO 2CH RS485 | Rp399.000 | Alternatif USB–RS485 terisolasi pada sisi USB. Cocok untuk Modbus PLN di Mini PC. [Shopee](https://shopee.co.id/Waveshare-USB-TO-2CH-RS485-Industrial-Grade-Isolated-Converter-USB-TO-2CH-RS485-i.14439227.42128322174) · [Waveshare](https://www.waveshare.com/product/usb-to-2ch-rs485.htm) |
 | Waveshare USB TO RS485 (B) | Rp207.000–245.000 | USB–RS485 dengan proteksi TVS/ESD. Untuk kebutuhan isolasi galvanik, pilih model yang menyatakan isolasi di spesifikasi. [Shopee](https://shopee.co.id/USB-to-RS485-CH343G-Converter-Waveshare-i.18856404.22449193378) · [Waveshare](https://www.waveshare.com/usb-to-rs485-b.htm) |
@@ -397,7 +397,7 @@ Jika perlu mempertahankan board serta pin bridge WROOM-32, dua SC16IS750 memberi
 
 Kartu **Versi firmware ESP32** berada di **Overview & Power Flow** tepat sebelum **Status Bank & Limit 63H Inverter** pada kedua dashboard. Home Assistant membaca `sw_version` dari perangkat MQTT bridge masing-masing. Kartu menampilkan **Belum dilaporkan** jika atribut versi belum tersedia. Jika uptime tidak tersedia, versi yang ada diberi label **terakhir dilaporkan**. Aksi **Re-Publish MQTT Discovery** di **Action Center & Diagnostics** meminta bridge yang online mengirim ulang informasi versi. [Templat atribut perangkat Home Assistant](https://www.home-assistant.io/template-functions/device_attr/)
 
-Dashboard tidak menyimpan nomor versi. Untuk menaikkan versi, ubah `SW_VERSION` di [`shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino) lalu flash kedua board dan tekan **Re-Publish MQTT Discovery**; kartu di IHF6200 dan ILS6300 ikut berubah tanpa menyentuh YAML. `test_overview_firmware_version_uses_matching_bridge_device` menolak kartu yang memuat versi hardcoded atau yang teks/posisinya berbeda antar model.
+Dashboard tidak menyimpan nomor versi. Untuk menaikkan versi, ubah `SW_VERSION` di [`shoto_samoto_bridge.ino`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp) lalu flash kedua board dan tekan **Re-Publish MQTT Discovery**; kartu di IHF6200 dan ILS6300 ikut berubah tanpa menyentuh YAML. `test_overview_firmware_version_uses_matching_bridge_device` menolak kartu yang memuat versi hardcoded atau yang teks/posisinya berbeda antar model.
 
 | View Dashboard | Informasi yang Ditampilkan |
 |---|---|
@@ -544,8 +544,8 @@ Install aplikasi **Home Assistant** dari Play Store / App Store di HP Anda:
 | Terkunci sendiri dari HP saat salah ketik password | Fitur `ip_ban_enabled: true` memblokir IP setelah 5× gagal | Buka `/config/ip_bans.yaml` dari terminal/File Editor di LAN, hapus entri IP terkait, lalu restart Home Assistant. |
 | Ping LAN ke HAOS timeout dan akses pulih setelah Enter pada konsol VirtualBox | Status VM/guest dan koneksi Bridged perlu diperiksa saat kejadian | Bandingkan ping host, HAOS, dan gateway. Catat status VM dan uji Observer `:4357` sebelum Enter. [Prosedur diagnosis freeze VirtualBox](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md) |
 | Konsol menampilkan `systemd-logind.service: Watchdog timeout (limit 3min)` dan `systemd-journal` berhenti abnormal | Layanan sistem HAOS ikut terganggu. Periksa kemungkinan stall VM, I/O disk dan OOM | Ambil journal pada timestamp monotonic yang terlihat. Cocokkan dengan `VBox.log` dan log Windows. [Perintah pengambilan log](../reports/ISSUE_REPORT_HAOS_VIRTUALBOX_FREEZE.md#ambil-log-boot-yang-memuat-kejadian) |
-| Kartu IHF6200 menampilkan INHIBIT, alasan `NONE`, dan 0/4 pack | Kartu dipicu oleh `bank_valid=off`. Field `inh` menyimpan alasan terakhir. | Cocokkan `bank_valid` dan `bank_pack_count` di Developer Tools dengan payload `shoto_bridge/ihf6200/bank`. Gunakan `diag` dan `63H` untuk menilai pembatasan di inverter. [Laporan dan bukti live](../../../ihf6200/docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md) |
-| Grafik HA `Pack Online` flapping `3↔1`, drop `0 V`, & `sys_uptime_s` sering reset (atau `Bank Allow Charge` / `DELTA_V` switch PLN di 100% SOC) | 1) Tabrakan RS485 + `PACK_OFFLINE_MISSES=2`<br>2) `ha_mqtt_task` memicu TWDT 10s<br>3) Publish boot `0 V` & `0.0`<br>4) Pada `100% SOC`, cut-off `3650 mV` tanpa histeresis/tapering & `DELTA_V` top-of-charge mematikan discharge | Upgrade kedua ESP32 ke firmware bridge **`v3.3.0`** (`CVL 53.2 V`, CCL tapering `3450/3520/3580 mV`, histeresis `3650→3450 mV`, top-of-charge `DELTA_V` blokir charge saja `0x40`, `SITE_POLL_PACK_COUNT = 3/2`, eviksi anti-`STALE`, detach TWDT dari MQTT, payload JSON `null`). [Laporan 2026-12-01](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md) · [Laporan 2026-12-02/03](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md) |
+| Kartu IHF6200 menampilkan INHIBIT, alasan `NONE`, dan 0/4 pack | Kartu dipicu oleh `bank_valid=off`. Field `inh` menyimpan alasan terakhir. | Cocokkan `bank_valid` dan `bank_pack_count` di Developer Tools dengan payload `shoto_bridge/ihf6200/bank`. Gunakan `diag` dan `63H` untuk menilai pembatasan di inverter. [Laporan dan bukti live](../../ihf6200/docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md) |
+| Grafik HA `Pack Online` flapping `3↔1`, drop `0 V`, & `sys_uptime_s` sering reset (atau `Bank Allow Charge` / `DELTA_V` switch PLN di 100% SOC) | 1) Tabrakan RS485 + `PACK_OFFLINE_MISSES=2`<br>2) `ha_mqtt_task` memicu TWDT 10s<br>3) Publish boot `0 V` & `0.0`<br>4) Pada `100% SOC`, cut-off `3650 mV` tanpa histeresis/tapering & `DELTA_V` top-of-charge mematikan discharge | Upgrade kedua ESP32 ke firmware bridge **`v3.3.0`** (`CVL 53.2 V`, CCL tapering `3450/3520/3580 mV`, histeresis `3650→3450 mV`, top-of-charge `DELTA_V` blokir charge saja `0x40`, `SITE_POLL_PACK_COUNT = 3/2`, eviksi anti-`STALE`, detach TWDT dari MQTT, payload JSON `null`). [Laporan 2026-12-01](../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md) · [Laporan 2026-12-02/03](../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md) |
 
 ---
 
@@ -567,9 +567,9 @@ Catat atau screenshot **6 kelompok nilai berikut** dari **View 4: *Action Center
 
 #### IHF6200 pindah otomatis ke PLN saat SOC 100%
 
-Pada 2 Desember 2026 operator melaporkan IHF6200 berpindah otomatis ke PLN saat baterai penuh. Activity HA memperlihatkan `CRITICAL` dan `DELTA_V` bergantian. `Bank Inhibit Reason` menyimpan alasan trip terakhir. Bank yang pulih tetap dapat menampilkan alasan tersebut. `NONE` muncul saat catatan kosong, misalnya setelah boot atau reset diagnostik. `Unavailable` mengikuti availability MQTT. Gunakan `Bank Valid`, `Inhibit Count`, kedua izin dan batas arus untuk menelusuri durasi pembatasan. [Riwayat dan hasil uji](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md)
+Pada 2 Desember 2026 operator melaporkan IHF6200 berpindah otomatis ke PLN saat baterai penuh. Activity HA memperlihatkan `CRITICAL` dan `DELTA_V` bergantian. `Bank Inhibit Reason` menyimpan alasan trip terakhir. Bank yang pulih tetap dapat menampilkan alasan tersebut. `NONE` muncul saat catatan kosong, misalnya setelah boot atau reset diagnostik. `Unavailable` mengikuti availability MQTT. Gunakan `Bank Valid`, `Inhibit Count`, kedua izin dan batas arus untuk menelusuri durasi pembatasan. [Riwayat dan hasil uji](../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md)
 
-Mulai dari 15:48:44 (`CRITICAL`) dan 15:50:14 (`DELTA_V`). Cocokkan detik `Mains/Bypass` dan kode status di LCD/Siseli dengan `Bank Allow Discharge`, DCL, `Bank Valid` dan `Last TX 61H/62H/63H`. `63H=0x00` bersama bank invalid dan System Fault mendukung inhibit penuh. Jika balasan PYL berhenti, cek `BMS Communication Normal` dan uptime ESP32. Jika discharge dan komunikasi tetap aktif, cocokkan alarm `62H`, daya PV/beban, serta prioritas sumber inverter. [Pembeda pemicu transfer](../../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md#bukti-yang-menentukan-pemicu-transfer-ke-pln)
+Mulai dari 15:48:44 (`CRITICAL`) dan 15:50:14 (`DELTA_V`). Cocokkan detik `Mains/Bypass` dan kode status di LCD/Siseli dengan `Bank Allow Discharge`, DCL, `Bank Valid` dan `Last TX 61H/62H/63H`. `63H=0x00` bersama bank invalid dan System Fault mendukung inhibit penuh. Jika balasan PYL berhenti, cek `BMS Communication Normal` dan uptime ESP32. Jika discharge dan komunikasi tetap aktif, cocokkan alarm `62H`, daya PV/beban, serta prioritas sumber inverter. [Pembeda pemicu transfer](../../ihf6200/docs/reports/ISSUE_REPORT_2026-12-02_FULL_CHARGE_INHIBIT.md#bukti-yang-menentukan-pemicu-transfer-ke-pln)
 
 #### Studi Kasus Lapangan: Kecocokan 1:1 Data `solar.siseli.com` (`52.1 V` + `0%` + `Charge 0 A` + `Error 04`)
 
@@ -584,11 +584,11 @@ Mulai dari 15:48:44 (`CRITICAL`) dan 15:50:14 (`DELTA_V`). Cocokkan detik `Mains
 > **Kecocokan 1:1 dengan Jalur Kode Firmware Bridge:** Kombinasi **`52.1 V` + `0%` + `charge 0 A` + `Error 04`** cocok persis dengan salah satu dari **2 kondisi** berikut:
 >
 > 1. **Kondisi A — Firmware ESP32 masuk `INHIBIT` (`bank.core.valid == false`)**
->    Di [`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L1250-L1270), saat `INHIBIT` aktif, bridge **tetap membalas** inverter dengan:
+>    Di [`bridge_protocols.hpp`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp#L1250-L1270), saat `INHIBIT` aktif, bridge **tetap membalas** inverter dengan:
 >    - **`61H`:** tegangan asli (**`52.1 V`**), tetapi **`SOC = 0%`** dan arus **`0 A`**.
 >    - **`63H`:** **`CCL = 0 A`**, **`DCL = 0 A`**, **`Allow Charge = No`**, **`Allow Discharge = No` (`0x00`)** → membuat `battery charge current = 0 A`.
 >    - **`62H`:** bit **`System Fault`** ON.
->    - Pada SD-BA430 TLV Format B `v3.2.2`, `INHIBIT_CRITICAL` dapat muncul karena suhu ekstrem atau proteksi OV dan UV pada pack yang sama. OV sel tunggal pada 3750 mV membatasi charge. `INHIBIT_DELTA_V` menunjukkan delta tegangan terlapor antarpaket di atas ambang aktif. `INHIBIT_STALE` menunjukkan sampel pack aktif berumur lebih dari 16000 ms. [Parser dan proteksi per arah](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L448)
+>    - Pada SD-BA430 TLV Format B `v3.2.2`, `INHIBIT_CRITICAL` dapat muncul karena suhu ekstrem atau proteksi OV dan UV pada pack yang sama. OV sel tunggal pada 3750 mV membatasi charge. `INHIBIT_DELTA_V` menunjukkan delta tegangan terlapor antarpaket di atas ambang aktif. `INHIBIT_STALE` menunjukkan sampel pack aktif berumur lebih dari 16000 ms. [Parser dan proteksi per arah](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp#L448)
 > 2. **Kondisi B — Komunikasi RS485 Inverter ↔ ESP32 terputus / timeout (`BMS Communication Normal = No`)**
 >    Di mode **`PYL`**, bila inverter berhenti menerima balasan `61H/63H` (mis. `Bridge Mode = MONITOR_ONLY`, `Inv Mutex Miss > 0`, kabel RS485 longgar, atau ESP32 reboot brownout), inverter tetap membaca tegangan terminal DC (**`52.1 V`**), menjatuhkan `battery capacity` ke **`0%`**, memunculkan **Error `04`**, dan menahan `charge current = 0 A`.
 >
@@ -606,10 +606,10 @@ Mulai dari 15:48:44 (`CRITICAL`) dan 15:50:14 (`DELTA_V`). Cocokkan detik `Mains
 >    - *(Catatan sekunder: tampak juga 1× restart singkat ESP32 pukul `02:38–02:39 AM` dan reconnect MQTT 10 detik pukul `09:29:00–09:29:10 AM`.)*
 > 3. **Mengapa hanya 3 detik bisa bikin inverter Error 04 & pindah ke PLN?** Secara fisika sel LFP `100 Ah` tidak mungkin drop `1 V` selama 3 detik saja — ini 100% **glitch bacaan AFE/balancing 1-frame internal Shoto** (`Cell UV Alarm Delay` EEPROM Shoto sendiri `3000 ms`, `Cell UV Prot = 2000 mV`). Firmware ESP32 sudah memiliki `1×` re-poll konfirmasi (*anti-glitch*) untuk `INHIBIT_DELTA_V`, **tetapi belum untuk `INHIBIT_CRITICAL`** sehingga 1 frame glitch langsung mengirim `SOC = 0%` + `0 A` → inverter Error `04` dan *latch* di PLN.
 > 4. **Perbaikan Firmware 2-Lapis (Sudah Diterapkan & Terverifikasi):**
->    - **Anti-Glitch `1×` Re-Poll Konfirmasi ([`shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino)):** setiap kali `pack_needs_prot_recheck()` mendeteksi `prot_flags != 0`, `critical`, atau penolakan charge/discharge, ESP32 menunggu `150 ms` lalu mem-poll ulang **hanya slot pack tersebut** sebelum mengirim status ke `g_bank`/inverter, disertai counter **`protRetry=OK/FAIL`** di Serial CLI `status`/`diag`.
->    - ***Directional OV/UV Protection* ([`bridge_protocols.hpp`](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456-L471)):** jika gangguan tetap ada setelah konfirmasi, OV (`>= 3650/3750 mV` sel atau `>= 56.5 V` pack) memblokir **Charge saja** (`CCL = 0 A`, `63H = 0x40`, tetap `Allow Discharge = Yes` & SOC asli tanpa `Error 04`); UV (`<= 2550 mV` sel atau `<= 40.5 V` pack) memblokir **Discharge saja** (`DCL = 0 A`, `63H = 0x80`, tetap `Allow Charge = Yes` agar bisa langsung charge). Termal ekstrem (`OT >= 65 °C` / `UT <= -10 °C`) & konflik OV+UV tetap `INHIBIT_CRITICAL` penuh. *(Re-flash ESP32 agar aktif live.)*
+>    - **Anti-Glitch `1×` Re-Poll Konfirmasi ([`shoto_samoto_bridge.ino`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_source.hpp)):** setiap kali `pack_needs_prot_recheck()` mendeteksi `prot_flags != 0`, `critical`, atau penolakan charge/discharge, ESP32 menunggu `150 ms` lalu mem-poll ulang **hanya slot pack tersebut** sebelum mengirim status ke `g_bank`/inverter, disertai counter **`protRetry=OK/FAIL`** di Serial CLI `status`/`diag`.
+>    - ***Directional OV/UV Protection* ([`bridge_protocols.hpp`](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp#L456-L471)):** jika gangguan tetap ada setelah konfirmasi, OV (`>= 3650/3750 mV` sel atau `>= 56.5 V` pack) memblokir **Charge saja** (`CCL = 0 A`, `63H = 0x40`, tetap `Allow Discharge = Yes` & SOC asli tanpa `Error 04`); UV (`<= 2550 mV` sel atau `<= 40.5 V` pack) memblokir **Discharge saja** (`DCL = 0 A`, `63H = 0x80`, tetap `Allow Charge = Yes` agar bisa langsung charge). Termal ekstrem (`OT >= 65 °C` / `UT <= -10 °C`) & konflik OV+UV tetap `INHIBIT_CRITICAL` penuh. *(Re-flash ESP32 agar aktif live.)*
 >
-> **Dekoder `Prot Flags` SD-BA430 Format B.** Gunakan histori per pack untuk mengetahui apakah OV dan UV berasal dari pack yang sama. [Parser Shoto](../../firmware/shoto_samoto_bridge/bridge_protocols.hpp#L456)
+> **Dekoder `Prot Flags` SD-BA430 Format B.** Gunakan histori per pack untuk mengetahui apakah OV dan UV berasal dari pack yang sama. [Parser Shoto](../../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp#L456)
 >
 > | Nilai Desimal `Prot Flags` | Bit Hex | Arti flag |
 > |---|---|---|

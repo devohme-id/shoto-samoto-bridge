@@ -1,4 +1,4 @@
-#include "../shared/firmware/shoto_samoto_bridge/ha_mqtt_codec.hpp"
+#include "../ihf6200/firmware/shoto_samoto_bridge_ihf6200/ha_mqtt_codec.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstdio>

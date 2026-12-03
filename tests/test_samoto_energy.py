@@ -53,7 +53,7 @@ class TestSamotoEnergy(unittest.TestCase):
                 self.assertEqual(pv_status["expire_after"], 20)
 
     def test_profile_topics_and_default_meter_gates(self):
-        firmware = REPO_ROOT / "shared" / "firmware" / "samoto_energy_monitor"
+        firmware = REPO_ROOT / "ihf6200" / "firmware" / "samoto_energy_monitor_ihf6200"
         settings = (firmware / "energy_local.example.h").read_text()
         for channel in ("GRID", "PV", "LOAD"):
             self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", settings)
@@ -68,14 +68,13 @@ class TestSamotoEnergy(unittest.TestCase):
                 self.assertIn(f'"samoto_energy/{site}"', profile)
                 self.assertIn(f'"samoto-energy-{site}"', profile)
 
-    def test_obsolete_removed_and_symlinks_valid(self):
+    def test_obsolete_removed_and_no_shared_tree(self):
         for obsolete in (
             REPO_ROOT / "firmware",
-            REPO_ROOT / "homeassistant",
-            REPO_ROOT / "docs",
-            REPO_ROOT / "shared" / "docs" / "diagrams" / "samoto-four-uart-sc16is752.svg",
-            REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-UNO-R3-WIFI.md",
-            REPO_ROOT / "shared" / "docs" / "guides" / "GUIDE-A-DIY-PRINT.pdf",
+            REPO_ROOT / "shared",
+            REPO_ROOT / "docs" / "diagrams" / "samoto-four-uart-sc16is752.svg",
+            REPO_ROOT / "docs" / "guides" / "GUIDE-UNO-R3-WIFI.md",
+            REPO_ROOT / "docs" / "guides" / "GUIDE-A-DIY-PRINT.pdf",
         ):
             self.assertFalse(obsolete.exists(), f"Obsolete artifact should be removed: {obsolete}")
 
@@ -83,14 +82,12 @@ class TestSamotoEnergy(unittest.TestCase):
             for folder_prefix in ("shoto_samoto_bridge", "samoto_energy_monitor"):
                 site_dir = REPO_ROOT / site / "firmware" / f"{folder_prefix}_{site}"
                 self.assertTrue(site_dir.is_dir(), f"Missing firmware folder: {site_dir}")
-                symlinks = [item for item in site_dir.iterdir() if item.is_symlink()]
-                self.assertGreater(len(symlinks), 0, f"Expected symlinks in {site_dir}")
-                for item in symlinks:
-                    self.assertTrue(item.resolve().exists(), f"Broken symlink: {item}")
+                symlinks = [item for item in site_dir.rglob("*") if item.is_symlink()]
+                self.assertEqual(symlinks, [], f"Symlinks must be real files in {site_dir}")
 
     def test_energy_firmware_cli_commands_and_nonblocking_loop(self):
-        firmware = REPO_ROOT / "shared" / "firmware" / "samoto_energy_monitor"
-        ino = (firmware / "samoto_energy_monitor.ino").read_text(encoding="utf-8")
+        firmware = REPO_ROOT / "ihf6200" / "firmware" / "samoto_energy_monitor_ihf6200"
+        ino = (firmware / "energy_monitor_source.hpp").read_text(encoding="utf-8")
         settings = (firmware / "energy_settings.hpp").read_text(encoding="utf-8")
         self.assertIn("#define ENERGY_PV_DE_PIN -1", settings)
 
@@ -144,7 +141,7 @@ class TestSamotoEnergy(unittest.TestCase):
                         if not href.startswith("#"):
                             self.assertTrue((diagrams_dir / href).resolve().is_file(), f"Broken SVG link {href} in {svg_name}")
 
-        shared_diagrams_dir = REPO_ROOT / "shared" / "docs" / "diagrams"
+        shared_diagrams_dir = REPO_ROOT / "docs" / "diagrams"
         for svg_name in ("samoto-energy-pzem-004t-pln-dua-xy-k485.svg", "samoto-energy-pzem-004t-xy-k485.svg"):
             svg_path = shared_diagrams_dir / svg_name
             with self.subTest(svg=svg_name):
