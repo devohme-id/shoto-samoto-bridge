@@ -425,6 +425,42 @@ class TestShotoLovelaceDashboard(unittest.TestCase):
                 for g in view1_grids:
                     self.assertEqual(g.get("columns"), 2)
 
+    def test_overview_firmware_version_uses_matching_bridge_device(self):
+        positions: dict[str, int] = {}
+        normalized: dict[str, str] = {}
+        hardcoded_version = re.compile(r"\b\d+\.\d+\.\d+\b")
+
+        for dev_id, dash_path, _forbidden_tag in self.SITE_DASHBOARDS:
+            with self.subTest(dev_id=dev_id):
+                cards = load_yaml_file(dash_path)["views"][0]["cards"]
+                matches = [
+                    (idx, card) for idx, card in enumerate(cards)
+                    if "Versi firmware ESP32" in card.get("content", "")
+                ]
+                self.assertEqual(len(matches), 1)
+                idx, card = matches[0]
+                uptime = f"sensor.{dev_id}_sys_uptime_s"
+                self.assertEqual(card["type"], "markdown")
+                self.assertEqual(card["entity_id"], uptime)
+                self.assertIn(f"set uptime = '{uptime}'", card["content"])
+                self.assertIn("device_attr(uptime, 'sw_version')", card["content"])
+                self.assertIn("has_value(uptime)", card["content"])
+                # Version must come from MQTT Discovery, never hardcoded in the dashboard.
+                self.assertEqual(
+                    hardcoded_version.findall(card["content"]),
+                    [],
+                    f"{dash_path.name} hardcodes a firmware version instead of reading sw_version",
+                )
+                positions[dev_id] = idx
+                normalized[dev_id] = card["content"].replace(dev_id, "<dev>")
+
+        # Both inverters must show the card at the same slot with identical wording.
+        self.assertEqual(len(set(positions.values())), 1, f"Version card position differs: {positions}")
+        self.assertEqual(
+            len(set(normalized.values())), 1,
+            "Firmware version card differs between IHF6200 and ILS6300 dashboards",
+        )
+
     def test_dashboard_entities_match_firmware_discovery_exact(self):
         default_dev_id = parse_ha_device_id()
         self.assertEqual(default_dev_id, "shoto_ihf6200")

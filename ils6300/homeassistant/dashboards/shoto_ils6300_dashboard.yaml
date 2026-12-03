@@ -64,6 +64,14 @@ views:
             entity: sensor.shoto_ils6300_bank_cycles
             name: Siklus Bank
 
+      - type: markdown
+        entity_id: sensor.shoto_ils6300_sys_uptime_s
+        content: |
+          {% set uptime = 'sensor.shoto_ils6300_sys_uptime_s' %}
+          {% set version = device_attr(uptime, 'sw_version') %}
+          **Versi firmware ESP32** · {{ version or 'Belum dilaporkan' }}
+          {%- if version and not has_value(uptime) %} (terakhir dilaporkan){% endif %}
+
       - type: entities
         title: Status Bank & Limit 63H Inverter (PYL_FULL)
         show_header_toggle: false

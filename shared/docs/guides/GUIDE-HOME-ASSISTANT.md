@@ -395,6 +395,10 @@ Jika perlu mempertahankan board serta pin bridge WROOM-32, dua SC16IS750 memberi
 
 ### Daftar Lengkap Parameter yang Tampil
 
+Kartu **Versi firmware ESP32** berada di **Overview & Power Flow** tepat sebelum **Status Bank & Limit 63H Inverter** pada kedua dashboard. Home Assistant membaca `sw_version` dari perangkat MQTT bridge masing-masing. Kartu menampilkan **Belum dilaporkan** jika atribut versi belum tersedia. Jika uptime tidak tersedia, versi yang ada diberi label **terakhir dilaporkan**. Aksi **Re-Publish MQTT Discovery** di **Action Center & Diagnostics** meminta bridge yang online mengirim ulang informasi versi. [Templat atribut perangkat Home Assistant](https://www.home-assistant.io/template-functions/device_attr/)
+
+Dashboard tidak menyimpan nomor versi. Untuk menaikkan versi, ubah `SW_VERSION` di [`shoto_samoto_bridge.ino`](../../firmware/shoto_samoto_bridge/shoto_samoto_bridge.ino) lalu flash kedua board dan tekan **Re-Publish MQTT Discovery**; kartu di IHF6200 dan ILS6300 ikut berubah tanpa menyentuh YAML. `test_overview_firmware_version_uses_matching_bridge_device` menolak kartu yang memuat versi hardcoded atau yang teks/posisinya berbeda antar model.
+
 | View Dashboard | Informasi yang Ditampilkan |
 |---|---|
 | **1. Overview & Power Flow** | • `Bank SOC (%)`, `rawSOC (%)`, `SOH (%)`, `Bank Voltage (V)`, `Bank Current (A)`, `Bank Power (W)` *(charge/discharge real-time)*, `Sisa Kapasitas (Ah)`<br>• `Bridge Status` (`ACTIVE` / `MONITOR_ONLY`), `Bank Valid` (`YES` / `INHIBIT` + alasan inhibit)<br>• `Active Packs` (`2/4`), `Protocol` (`TBD_BINARY`), `Inverter Mode` (`PYL_FULL 63H+61H+62H`)<br>• Limit Aktif `63H` ke Inverter: `CVL (53.60 V)`, `DVL (46.00 V)`, `CCL (60.0 A)`, `DCL (100.0 A)`<br>• Grafik histori 24 jam Tegangan, Arus, SOC, dan Suhu |
