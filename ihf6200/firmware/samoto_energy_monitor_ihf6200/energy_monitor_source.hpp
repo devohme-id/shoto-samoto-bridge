@@ -142,6 +142,10 @@ PzemReply readPzem(HardwareSerial& port, energy::Read request, uint8_t address,
         return reply;
     }
 
+    // Buang 1 byte noise turnaround (0xFF/0x00) dari transceiver auto-direction RS485
+    delay(2);
+    while (port.available()) port.read();
+
     const size_t expected = 5u + 2u * energy::registerCount(request);
     while (millis() - started < kReplyTimeoutMs && reply.size < expected) {
         const int byte = port.read();
@@ -318,6 +322,8 @@ const char* readPvOnce(uint8_t address, energy::Sample& sample, PzemReply& reply
     pvDiag.hasShunt = true;
     pvDiag.lastShuntCode = shuntCode;
     if (!energy::is100AmpShunt(reply.frame, reply.size, address)) return "shunt_mismatch";
+
+    delay(200); // Jeda wajib agar PZEM-017 siap menerima request kedua (func 0x04)
 
     request = energy::Read::Pv;
     reply = readPzem(Serial2, request, address, kPvDirection, &pvDiag, forceRawLog);

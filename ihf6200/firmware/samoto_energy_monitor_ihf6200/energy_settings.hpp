@@ -48,17 +48,19 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #define ENERGY_GRID_TX 17
 #endif
 #ifndef ENERGY_PV_RX
-#define ENERGY_PV_RX 27
+//#define ENERGY_PV_RX 27
+#define ENERGY_PV_RX 18
 #endif
 #ifndef ENERGY_PV_TX
-#define ENERGY_PV_TX 26
+//#define ENERGY_PV_TX 26
+#define ENERGY_PV_TX 19
 #endif
 // Default -1 = XY-K485 auto-direction (GPIO23 bebas); set 23 untuk transceiver manual DE + /RE.
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1
 #endif
 #ifndef ENERGY_REPLY_TIMEOUT_MS
-#define ENERGY_REPLY_TIMEOUT_MS 350
+#define ENERGY_REPLY_TIMEOUT_MS 600
 #endif
 
 constexpr int8_t kGridRx = ENERGY_GRID_RX;
