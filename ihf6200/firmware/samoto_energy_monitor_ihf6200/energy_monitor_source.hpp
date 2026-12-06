@@ -517,7 +517,8 @@ void printHelp() {
     Serial.println("  status           : Ringkasan site, Wi-Fi/MQTT, dan status GRID/PV/LOAD");
     Serial.println("  diag             : Diagnosa rinci counter, RTT, shunt, TX/RX hex & checklist hardware");
     Serial.println("  grid [addr]      : Uji baca 1x PZEM-004T PLN (UART1 RX16/TX17, 9600 8N1)");
-    Serial.println("  pv [addr]        : Uji baca 1x PZEM-017 PV (UART2 RX27/TX26, 9600 8N2)");
+    Serial.printf("  pv [addr]        : Uji baca 1x PZEM-017 PV (UART2 RX%d/TX%d, 9600 8N2)\n",
+                  kPvRx, kPvTx);
     Serial.println("  poll             : Paksa siklus poll + publish MQTT sekarang");
     Serial.println("  scan [grid|pv]   : Pindai alamat Modbus read-only (0xF8 dan 0x01..0x10)");
     Serial.println("  raw              : Toggle log frame hex mentah [RAW TX]/[RAW RX]");
@@ -649,7 +650,8 @@ void printDiag() {
     }
     if (pvDiag.timeoutCount > 0 && pvDiag.okCount == 0) {
         Serial.println("  [HINT PV] Timeout terus! Cek: (1) Catu 5V eksternal di port RS485 PZEM-017,");
-        Serial.println("            (2) DC input >=7V atau micro-USB 5V, (3) A<->A & B<->B, (4) TX26->TXD/IN & RX27<-RXD/OUT.");
+        Serial.printf("            (2) DC input >=7V atau micro-USB 5V, (3) A<->A & B<->B, (4) TX%d->TXD/IN & RX%d<-RXD/OUT.\n",
+                      kPvTx, kPvRx);
     }
 }
 
@@ -678,7 +680,8 @@ void probePvCli(uint8_t addr) {
             Serial.printf("[CHECKLIST PV] Shunt terbaca=%s, firmware butuh 100A (0x0000).\n",
                           energy::shuntCodeName(pvDiag.lastShuntCode));
         } else if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
-            Serial.println("[CHECKLIST PV] 0 byte masuk -> cek 5V port RS485 PZEM-017, DC>=7V/USB, A+/B-, & TX26/RX27.");
+            Serial.printf("[CHECKLIST PV] 0 byte masuk -> cek 5V port RS485 PZEM-017, DC>=7V/USB, A+/B-, & TX%d/RX%d.\n",
+                          kPvTx, kPvRx);
         }
         return;
     }

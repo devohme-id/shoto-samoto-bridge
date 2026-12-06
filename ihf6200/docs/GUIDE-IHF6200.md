@@ -23,8 +23,8 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 ## 3. Komisioning ESP32 B (Monitor Energi PV + PLN)
 
 1. Salin `energy_local.example.h` menjadi `energy_local.h` di folder `ihf6200/firmware/samoto_energy_monitor_ihf6200/` (biarkan kedua baris `#define ENERGY_SITE_*` tetap dikomentari).
-2. **PLN (`PZEM-004T V3.0`):** Hubungkan `GPIO17 (TX1)` / `GPIO16 (RX1)` ke header `RX/TX` PZEM-004T **melalui modul `BSS138` 4-ch Level Shifter (`3.3 V ↔ 5 V`)** dan pastikan terminal `L` & `N` mendapat **AC `220 V`**. Lihat [ihf6200-pzem-004t-pln.svg](diagrams/ihf6200-pzem-004t-pln.svg).
-3. **PV (`PZEM-017`):** Untuk uji meja, pakai `1× XY-K485` (`GPIO26 TX`, `GPIO27 RX`, `ENERGY_PV_DE_PIN = -1`) dan **catu `5 V` eksternal (`>100 mA`)** di port RS485 PZEM-017. Lihat [ihf6200-pzem-017-bench-xy-k485.svg](diagrams/ihf6200-pzem-017-bench-xy-k485.svg). Untuk panel PV permanen, verifikasi **`Voc` dingin `< 300 V DC`** dan pakai RS485 terisolasi sesuai [ihf6200-pzem-017-pv.svg](diagrams/ihf6200-pzem-017-pv.svg).
+2. **PLN (`PZEM-004T V3.0`, tanpa BSS138 — wiring aktual):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO17 (TX1)`, `TX PZEM ↔ GPIO16 (RX1)`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, dan `N ↔ −220 V` (AC `220 V` wajib aktif agar MCU ukur menyala). Lihat [ihf6200-pzem-004t-pln.svg](diagrams/ihf6200-pzem-004t-pln.svg).
+3. **PV (`PZEM-017` ↔ `XY-K485` ↔ `ESP32 B`):** `XY-K485` terhubung `RX ↔ GPIO18`, `TX ↔ GPIO19`, `VCC ↔ 5V`, `GND ↔ GND` (`ENERGY_PV_DE_PIN = -1`); sisi meter `PZEM-017` terhubung `A ↔ A+`, `B ↔ B−`, `5V ↔ +5V (adaptor eksternal)`, `GND ↔ −GND (adaptor eksternal)`, dan `SHUNT ↔ PV` sesuai standar PZEM-017. Lihat [ihf6200-pzem-017-bench-xy-k485.svg](diagrams/ihf6200-pzem-017-bench-xy-k485.svg). Untuk panel PV permanen, verifikasi **`Voc` dingin `< 300 V DC`** dan pakai RS485 terisolasi sesuai [ihf6200-pzem-017-pv.svg](diagrams/ihf6200-pzem-017-pv.svg).
 4. Buka [samoto_energy_monitor_ihf6200.ino](../firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino), Upload, dan buka Serial Monitor `115200 baud`.
 5. Jalankan CLI diagnosa: `help`, `pins`, `grid`, `pv`, `scan`, `diag`, `raw`.
 

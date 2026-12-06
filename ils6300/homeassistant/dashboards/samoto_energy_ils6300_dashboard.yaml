@@ -7,6 +7,56 @@ views:
   max_columns: 3
   sections:
   - type: grid
+    column_span: 3
+    cards:
+    - type: heading
+      heading: Aliran daya langsung
+    - type: custom:power-flow-card-plus
+      title: Samoto ILS6300
+      clickable_entities: true
+      display_zero_lines:
+        mode: grey_out
+        transparency: 50
+      use_new_flow_rate_model: true
+      w_decimals: 0
+      kw_decimals: 2
+      min_flow_rate: 0.75
+      max_flow_rate: 6
+      entities:
+        grid:
+          entity: sensor.samoto_energy_ils6300_grid_power
+          name: PLN
+          display_zero_state: true
+          secondary_info:
+            entity: sensor.samoto_energy_ils6300_grid_voltage
+            unit_of_measurement: V
+            decimals: 0
+        solar:
+          entity: sensor.samoto_energy_ils6300_pv_power
+          name: PV Panel
+          display_zero_state: true
+          secondary_info:
+            entity: sensor.samoto_energy_ils6300_pv_voltage
+            unit_of_measurement: V
+            decimals: 1
+        battery:
+          entity: sensor.samoto_energy_ils6300_battery_power
+          invert_state: true
+          state_of_charge: sensor.samoto_energy_ils6300_battery_soc
+          name: Baterai
+          display_zero_state: true
+          secondary_info:
+            entity: sensor.samoto_energy_ils6300_battery_voltage
+            unit_of_measurement: V
+            decimals: 1
+        home:
+          name: Beban
+          # Otomatis menghitung Beban = PLN + PV + Discharge - Charge.
+          # Jika nanti meter PZEM beban (ENERGY_ENABLE_LOAD=1) sudah dipasang,
+          # hapus tanda # pada 2 baris di bawah:
+          # entity: sensor.samoto_energy_ils6300_load_power
+          # override_state: true
+  - type: grid
     cards:
     - type: heading
       heading: PLN masuk

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1060" viewBox="0 0 1800 1060" role="img" aria-labelledby="title desc">
   <title id="title">UJI MEJA PV ILS6300 — PZEM-017 ↔ 1× XY-K485 AUTO-DIRECTION ↔ ESP32 B</title>
-  <desc id="desc">Uji meja PZEM-017 untuk profil ILS6300 memakai 1× XY-K485 auto-direction pada UART2 (GPIO26 TX, GPIO27 RX, 9600 8N2, ENERGY_PV_DE_PIN=-1) dan catu RS485 5 V eksternal.</desc>
+  <desc id="desc">Uji meja PZEM-017 untuk profil ILS6300 memakai 1× XY-K485 auto-direction pada UART2 (GPIO19 TX, GPIO18 RX, 9600 8N2, ENERGY_PV_DE_PIN=-1) dan catu RS485 5 V eksternal.</desc>
   <defs>
     <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker>
     <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/></marker>
@@ -9,7 +9,7 @@
   <rect x="0" y="0" width="1800" height="1060" fill="#f4f7fb"/>
   <rect x="0" y="0" width="1800" height="112" fill="#0f2740"/>
   <text x="42" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="31" font-weight="700" fill="#ffffff">UJI MEJA PV ILS6300 — PZEM-017 ↔ 1× XY-K485 ↔ ESP32 B</text>
-  <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">Sketch: samoto_energy_monitor_ils6300.ino • UART2 9600 8N2 (GPIO26/27) • ENERGY_PV_DE_PIN = -1 • Wajib Catu 5 V RS485</text>
+  <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">Sketch: samoto_energy_monitor_ils6300.ino • UART2 9600 8N2 (GPIO19/18) • ENERGY_PV_DE_PIN = -1 • Wajib Catu 5 V RS485</text>
 
   <rect x="35" y="128" width="430" height="34" rx="6" fill="#0f766e"/><text x="250" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">1. ESP32 B ILS6300 (UART2 8N2)</text>
   <rect x="520" y="128" width="460" height="34" rx="6" fill="#1e3a5f"/><text x="750" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">2. XY-K485 (AUTO-DIRECTION)</text>
@@ -19,10 +19,10 @@
   <rect x="120" y="204" width="210" height="118" rx="6" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2"/>
   <text x="225" y="254" font-family="DejaVu Sans, Arial, sans-serif" font-size="27" font-weight="700" fill="#1e293b" text-anchor="middle">ESP32 B</text>
   <text x="225" y="282" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">ILS6300 Monitor</text>
-  <text x="225" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Serial2: RX27 / TX26 @ 9600 8N2</text>
-  <circle cx="452" cy="368" r="7" fill="#ef4444"/><text x="435" y="373" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#fca5a5" text-anchor="end">3V3</text>
-  <circle cx="452" cy="414" r="7" fill="#f59e0b"/><text x="435" y="419" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#fcd34d" text-anchor="end">GPIO26 (TX2)</text>
-  <circle cx="452" cy="460" r="7" fill="#3b82f6"/><text x="435" y="465" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#93c5fd" text-anchor="end">GPIO27 (RX2)</text>
+  <text x="225" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#475569" text-anchor="middle">Serial2: RX18 / TX19 @ 9600 8N2</text>
+  <circle cx="452" cy="368" r="7" fill="#ef4444"/><text x="435" y="373" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#fca5a5" text-anchor="end">5V</text>
+  <circle cx="452" cy="414" r="7" fill="#f59e0b"/><text x="435" y="419" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#fcd34d" text-anchor="end">GPIO19 (TX2)</text>
+  <circle cx="452" cy="460" r="7" fill="#3b82f6"/><text x="435" y="465" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#93c5fd" text-anchor="end">GPIO18 (RX2)</text>
   <circle cx="452" cy="506" r="7" fill="#94a3b8"/><text x="435" y="511" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#e2e8f0" text-anchor="end">GND</text>
   <text x="250" y="550" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#a5f3fc" text-anchor="middle">GPIO23 kosong (ENERGY_PV_DE_PIN = -1)</text>
 
@@ -32,8 +32,8 @@
   <circle cx="815" cy="228" r="14" fill="#cbd5e1" stroke="#334155" stroke-width="1.5"/><text x="815" y="264" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">B−</text>
   <circle cx="895" cy="228" r="14" fill="#cbd5e1" stroke="#334155" stroke-width="1.5"/><text x="895" y="264" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">E (NC)</text>
   <text x="775" y="314" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">XY-K485</text>
-  <text x="775" y="338" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#a5f3fc" text-anchor="middle">Auto-Direction • Logika 3.3 V</text>
-  <circle cx="562" cy="368" r="7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/><text x="578" y="373" font-family="DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#ffffff">VCC (3.3V)</text>
+  <text x="775" y="338" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#a5f3fc" text-anchor="middle">Auto-Direction • VCC 5 V (Aktual)</text>
+  <circle cx="562" cy="368" r="7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/><text x="578" y="373" font-family="DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#ffffff">VCC (5V)</text>
   <circle cx="562" cy="414" r="7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/><text x="578" y="419" font-family="DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#ffffff">► TXD (Input TTL)</text>
   <circle cx="562" cy="460" r="7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/><text x="578" y="465" font-family="DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#ffffff">◄ RXD (Output TTL)</text>
   <circle cx="562" cy="506" r="7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/><text x="578" y="511" font-family="DejaVu Sans, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#ffffff">GND</text>
@@ -80,7 +80,7 @@
 
   <rect x="35" y="790" width="845" height="122" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
   <text x="58" y="819" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#1e40af">DIAGNOSA SERIAL CLI (115200 BAUD)</text>
-  <text x="58" y="845" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk cek register shunt 0x0003 (100A / 0x0000) &amp; telemetri DC.</text>
+  <text x="58" y="845" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk cek register shunt 0x0003 (100A / 0x0000) &amp; telemetri DC (SHUNT ↔ PV− standar PZEM-017).</text>
   <text x="58" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Jika timeout: cek 5V port RS485, Micro-USB (bila &lt;7V), &amp; polaritas A/B.</text>
 
   <rect x="910" y="790" width="855" height="122" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
@@ -92,9 +92,9 @@
   <text x="58" y="960" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#1e293b">LEGENDA WARNA &amp; NAVIGASI ILS6300</text>
   <line x1="60" y1="988" x2="105" y2="988" stroke="#16a34a" stroke-width="5"/><text x="115" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">RS485 A+</text>
   <line x1="230" y1="988" x2="275" y2="988" stroke="#ea580c" stroke-width="5"/><text x="285" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">RS485 B−</text>
-  <line x1="400" y1="988" x2="445" y2="988" stroke="#ef4444" stroke-width="5"/><text x="455" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">Catu 3.3V / 5V</text>
-  <line x1="600" y1="988" x2="645" y2="988" stroke="#f59e0b" stroke-width="5"/><text x="655" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART TX (GPIO26)</text>
-  <line x1="830" y1="988" x2="875" y2="988" stroke="#3b82f6" stroke-width="5"/><text x="885" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART RX (GPIO27)</text>
+  <line x1="400" y1="988" x2="445" y2="988" stroke="#ef4444" stroke-width="5"/><text x="455" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">Catu 5V</text>
+  <line x1="600" y1="988" x2="645" y2="988" stroke="#f59e0b" stroke-width="5"/><text x="655" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART TX (GPIO19)</text>
+  <line x1="830" y1="988" x2="875" y2="988" stroke="#3b82f6" stroke-width="5"/><text x="885" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#334155">UART RX (GPIO18)</text>
   <a href="ils6300-energy-monitor.svg" style="text-decoration:underline"><text x="1100" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">← Arsitektur ILS6300</text></a>
   <a href="ils6300-pzem-017-pv.svg" style="text-decoration:underline"><text x="1340" y="993" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f766e">Panel PV ILS6300 →</text></a>
 </svg>

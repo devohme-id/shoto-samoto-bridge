@@ -2,7 +2,7 @@
 
 Instalasi memakai **dua ESP32 terpisah per inverter**:
 - **ESP32 A (`shoto_samoto_bridge`):** komunikasi BMS Shoto (`UART2` GPIO17/16) dan inverter Samoto (`UART1` GPIO26/27). **Tidak disentuh** agar proteksi baterai fail-closed tetap terisolasi.
-- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX27/TX26, `9600 8N2`) dan **2. Source PLN (`PZEM-004T V3.0`)** melalui UART TTL + *level shifter* (`UART1` RX16/TX17, `9600 8N1`).
+- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX18/TX19, `XY-K485` dengan `VCC ↔ 5V`, `GND ↔ GND`, `A ↔ A+`, `B ↔ B−`, `5V/GND` PZEM-017 dari adaptor `5 V` eksternal, `SHUNT ↔ PV` standar PZEM-017, `9600 8N2`, `ENERGY_REPLY_TIMEOUT_MS = 600`) dan **2. Source PLN (`PZEM-004T V3.0`)** melalui UART TTL langsung **tanpa BSS138** (`UART1`: `5V ↔ 5V`, `GND ↔ GND`, `RX ↔ GPIO17`, `TX ↔ GPIO16`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, `N ↔ −220 V`, `9600 8N1`). Firmware juga menambahkan pembuangan noise turnaround RS485 `2 ms` serta jeda `200 ms` antara request `0x03` shunt dan `0x04` PV pada PZEM-017.
 
 Home Assistant menggabungkan telemetri keduanya di dashboard energi per inverter. Wiring pada kedua model inverter (`IHF6200` dan `ILS6300`) identik, hanya berbeda pada profil firmware.
 
@@ -15,7 +15,7 @@ Berdasarkan audit langsung terhadap perangkat keras yang disiapkan (`1× ESP32`,
    - Header `5V / RX / TX / GND` pada PZEM-004T V3.0 tidak langsung masuk ke MCU, melainkan melalui dua optocoupler (umumnya PC817/EL817) untuk isolasi galvanik dari tegangan AC 220 V.
    - Sisi LED optocoupler jalur `RX` ditarik (*pull-up*) ke pin **`5V`** melalui resistor seri (`~1 kΩ`). Ketika `TX` ESP32 (`GPIO17`) berada dalam kondisi *idle HIGH* sebesar **`3.3 V`** sementara pin VCC PZEM diberi **`5.0 V`**, terdapat selisih tegangan $5.0 - 3.3 = 1.7\text{ V}$ yang **melebihi tegangan maju ($V_f \approx 1.1\text{–}1.2\text{ V}$) LED optocoupler**. Akibatnya LED optocoupler RX terus menyala/bocor saat idle, frame Modbus gagal terbentuk, dan pin `TX` PZEM berpotensi mengalirkan logika **`5 V`** ke `GPIO16` ESP32 (batas aman GPIO ESP32 maks `3.6 V`).
    - Sebaliknya, jika header `5V` PZEM dicoba disuplai `3.3 V` langsung tanpa memodifikasi resistor `R8` di PCB PZEM, tegangan `3.3 V` terlalu mepet untuk menyalakan seri LED indikator (`~1.9 V`) + LED PC817 (`~1.2 V`), sehingga arus optocoupler tidak cukup untuk memicu logika `LOW/HIGH` dengan andal.
-   - **Solusi Bersih Tanpa Solder/Modif PCB:** Wajib memasang **1× modul *Logic Level Shifter Bidirectional* 4-Channel (BSS138 `3.3 V ↔ 5 V`)** di antara `GPIO16/17` (`LV = 3.3 V`) dan header `TX/RX` PZEM-004T (`HV = 5 V`), sambil mencatu header `5V` PZEM dari sumber `5 V`.
+   - **Konfigurasi Aktual (Tanpa BSS138) & Opsi Tambahan:** Wiring aktual menyambungkan langsung **`5V ↔ 5V`**, **`GND ↔ GND`**, **`RX PZEM ↔ GPIO17`**, **`TX PZEM ↔ GPIO16`**, **`SHUNT/CT ↔ L (PLN)`**, **`L ↔ +220 V`**, dan **`N ↔ −220 V`** **tanpa modul BSS138**. Jika di instalasi tertentu terjadi kebocoran optocoupler atau diperlukan proteksi level `3.3 V ↔ 5 V` untuk `GPIO16`, modul **BSS138 4-Channel (`3.3 V ↔ 5 V`)** dapat ditambahkan sebagai opsi.
 2. **Syarat Mutlak Tegangan AC 220 V pada Terminal `L` & `N`:**
    - Pada PZEM-004T V3.0, header `5V/GND` **hanya menyuplai sisi optocoupler komunikasi**, **BUKAN** MCU pengukur (`SD3004`/`STM8`). MCU internal PZEM hanya menyala jika terminal **`L` dan `N` mendapat listrik AC 220 V**. Pengujian di meja hanya dengan kabel USB/5 V tanpa AC 220 V akan selalu menghasilkan `timeout` (`0/25 byte`).
 3. **Bug Firmware Sebelumnya (Sudah Diperbaiki di `v2.0.0`):**
@@ -29,9 +29,9 @@ Berdasarkan audit langsung terhadap perangkat keras yang disiapkan (`1× ESP32`,
 | `1× PZEM-004T V3.0 100 A + CT` | **Sudah ada** | **Inti (PLN)** | Mengukur V, A, W, Wh, Hz, PF sisi AC IN PLN (80–260 VAC). |
 | `1× PZEM-017 + Shunt 100 A` | **Sudah ada** | **Inti (PV)** | Mengukur V, A, W, Wh DC (maks **300 V DC**, butuh shunt 100 A/75 mV seri di `PV−`). |
 | `1× XY-K485` (+ `1× spare`) | **Sudah ada** | **Inti (Uji Meja PV)** | Dipakai untuk `UART2` ↔ RS485 `PZEM-017` di uji meja (`GPIO23` kosong). Spare dapat disimpan untuk cadangan atau opsi kabel PLN jarak jauh. |
-| **`1× BSS138 4-ch Level Shifter (3.3 V ↔ 5 V)`** | **BELUM ADA** | **WAJIB** | Menjembatani level `3.3 V` ESP32 (`LV`) dengan optocoupler `5 V` PZEM-004T (`HV`) tanpa modif resistor R8 dan melindungi `GPIO16` dari tegangan 5 V. |
-| **`Catu DC 5 V eksternal (>100 mA)` untuk port RS485 PZEM-017** | **Cek ketersediaan** | **WAJIB** | Port RS485 PZEM-017 bersifat **pasif** (tidak mengeluarkan daya dari sisi PV DC). Tanpa 5 V di terminal `5V/GND` RS485, transceiver RS485 di dalam PZEM-017 mati dan tidak membalas Modbus. |
-| **`Adaptor 5 V 2 A floating` + kabel Micro-USB (bila PV uji < 7 V)** | **Disarankan cek** | **WAJIB saat bench < 7 V** | Catu `5 V` ESP32 B & HV BSS138. Untuk uji meja PZEM-017 dengan sumber DC `< 7 V` (atau tanpa DC), port Micro-USB PZEM-017 wajib diberi 5 V terpisah agar MCU ukur hidup. |
+| **`1× BSS138 4-ch Level Shifter (3.3 V ↔ 5 V)`** | **Tidak dipakai (Opsional)** | **Opsional** | Wiring aktual menghubungkan `5V/GND/RX17/TX16` langsung **tanpa BSS138**; BSS138 hanya sebagai opsi tambahan proteksi/isolasi level `3.3 V ↔ 5 V` untuk `GPIO16`. |
+| **`Catu DC 5 V eksternal (>100 mA)` untuk port RS485 PZEM-017** | **Cek ketersediaan** | **WAJIB** | Port RS485 PZEM-017 bersifat **pasif** (tidak mengeluarkan daya dari sisi PV DC). Tanpa `+5V` / `−GND` dari adaptor eksternal di terminal RS485, transceiver di dalam PZEM-017 mati. |
+| **`Adaptor 5 V 2 A floating` + kabel Micro-USB (bila PV uji < 7 V)** | **Disarankan cek** | **WAJIB saat bench < 7 V** | Catu `5 V` ESP32 B (`VCC` XY-K485 & header `5V` PZEM-004T). Untuk uji meja PZEM-017 dengan sumber DC `< 7 V` (atau tanpa DC), port Micro-USB PZEM-017 wajib diberi 5 V terpisah agar MCU ukur hidup. |
 | **`1× Waveshare TTL TO RS485 (C)` (terisolasi 2500 Vrms)** | **Belum ada** | **Sangat Direkomendasikan (Panel PV 24/7)** | `XY-K485` bersifat *non-isolated*. Pada string PV DC tegangan tinggi (hingga ratusan volt), lonjakan *common-mode* atau gangguan tanah bisa merusak ESP32 lewat kabel data bila tidak diisolasi galvanik. |
 | **Alternatif kabel PLN jarak jauh (`>1–2 m`): `PZEM-016` (native RS485)** | **Opsional** | **Opsional** | UART TTL PZEM-004T rentan *noise* di atas 1–2 m. Jika panel MCB PLN jauh dari box ESP32, `PZEM-016` langsung RS485 jauh lebih bersih daripada rangkaian `2× XY-K485 + isolator`. |
 
@@ -83,20 +83,22 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 ### Tahap 3 — Pasang dan uji PZEM-017 untuk PV
 
 1. **Tentukan kelayakan string sebelum memasang meter pada panel.** Teknisi perlu memverifikasi Voc maksimum pada suhu terendah, margin terhadap batas meter, rating isolasi, proteksi DC, dan shunt 100 A yang cocok. PZEM-017 berating hingga 300 V DC. IHF6200 menerima hingga 500 V DC dan vendor mencantumkan Vmp optimal 300–400 V DC. ILS6300 memiliki Voc maksimum 245 V DC menurut vendor. Jika Voc string belum diketahui atau berada di luar batas dengan margin yang ditetapkan teknisi, hentikan tahap PV pada string itu. [Peacefair PZEM-017](https://en.peacefair.cn/product/786.html) · [Samoto IHF6200](https://samoto.co.id/products/ihf-6200/) · [Samoto ILS6300](https://samoto.co.id/products/ils-6300/)
-2. **Untuk uji meja dengan tipe modul yang sama seperti bridge**, gunakan satu XY-K485 pada ESP32 B (`GPIO26 TX → TXD/IN`, `RXD/OUT → GPIO27 RX`, `3V3`, `GND`). Gunakan sumber DC uji bertegangan rendah yang terisolasi dan dibatasi arus. Lepaskan rangkaian uji dari string PV, inverter, dan PLN. **Beri catu 5 V eksternal (>100 mA) ke terminal `5V/GND` port RS485 PZEM-017**, dan jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram uji meja ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
+2. **Untuk konfigurasi `XY-K485 ↔ ESP32` dan `PZEM-017 ↔ XY-K485` aktual**, hubungkan `XY-K485` ke ESP32 B dengan **`RX ↔ GPIO18`**, **`TX ↔ GPIO19`**, **`VCC ↔ 5V`**, dan **`GND ↔ GND`** (`ENERGY_PV_DE_PIN = -1`). Pada sisi `PZEM-017`, hubungkan **`A ↔ A+`**, **`B ↔ B−`**, **`5V ↔ +5V (adaptor eksternal)`**, **`GND ↔ −GND (adaptor eksternal)`**, dan **`SHUNT ↔ PV`** sesuai dokumentasi standar PZEM-017 (shunt 100 A/75 mV seri di `PV−`, `U+` ke `PV+`, `U−` ke `PV−` sisi string). Jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
 3. Anda bisa menguji baca meter **seketika di Serial Monitor (`115200 baud`) dengan perintah `pv` atau `scan pv` bahkan sebelum `ENERGY_ENABLE_PV 1` diaktifkan**. Bila siap menerbitkan ke MQTT, set `ENERGY_ENABLE_PV 1`, isi `ENERGY_PV_DESIGN_VOC_V`, dan biarkan `ENERGY_PV_DE_PIN -1` untuk XY-K485 auto-direction (atau `23` untuk transceiver manual). Upload ulang sketch model yang sama.
-4. Cek log boot `pv UART2 RX=27 TX=26 DE=-1` (atau `DE=23` bila manual). Periksa topik `samoto_energy/ihf6200/pv` atau `samoto_energy/ils6300/pv` dan cari `"ok":true`. Firmware memeriksa setelan shunt 100 A (`0x0003 = 0x0000`) sebelum menerima data ukur.
+4. Cek log boot `pv UART2 RX=18 TX=19 DE=-1` (atau `DE=23` bila manual). Periksa topik `samoto_energy/ihf6200/pv` atau `samoto_energy/ils6300/pv` dan cari `"ok":true`. Firmware memeriksa setelan shunt 100 A (`0x0003 = 0x0000`) sebelum menerima data ukur.
 5. **Untuk string PV di panel**, gunakan jalur RS485 terisolasi (`Waveshare TTL TO RS485 (C)` atau IC terisolasi) dan catu sisi lapangan terpisah. Teknisi menentukan proteksi, verifikasi bebas tegangan pada bagian yang dikerjakan, dan penempatan shunt. Diagram panel PV: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) · [Manual PZEM-017](https://www.rcscomponents.kiev.ua/datasheets/pzem-017%20-datasheet.pdf)
 
 **Lulus uji meja** jika perintah `pv` / MQTT membalas selama beberapa siklus dan tegangannya sesuai sumber uji. **Lulus tahap 3 pada instalasi** jika pembacaan PV dari string yang sudah lolos verifikasi sesuai acuan dan MQTT stabil. Jika `shunt_unreadable`, periksa catu 5 V port RS485, Micro-USB (bila `<7 V`), A/B, dan fungsi TX/RX. Jika `shunt_mismatch`, verifikasi setelan meter serta shunt fisik 100 A. Jika `above_design_voc`, hentikan pengukuran pada string dan minta teknisi memeriksa desain serta hasil ukur. GPIO32/33 tetap kosong.
 
 ### Tahap 4 — Pasang dan uji PZEM-004T untuk PLN
 
-1. Siapkan **PZEM-004T V3.0 100 A dengan CT**, **1× modul BSS138 4-Channel Logic Level Shifter (`3.3 V ↔ 5 V`)**, dan catu `5 V` stabil. Untuk kabel sangat jauh (`>1–2 m`), lihat [opsi dua XY-K485 dan isolator UART](#opsi-pln-dengan-dua-xy-k485) atau gunakan `PZEM-016` (native RS485). Teknisi memasang referensi `L/N` pada cabang **PLN masuk/AC IN** (wajib aktif AC 220 V agar MCU PZEM menyala!) serta CT menjepit **satu penghantar fase (`L`)** saja. Diagram PLN BSS138: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Manual PZEM-004T V3.0](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)
-2. Pada sisi data, hubungkan lewat **BSS138 Level Shifter**:
-   - Sisi `LV`: `LV ← 3V3 ESP32`, `LV1 ← GPIO17 (TX1)`, `LV2 → GPIO16 (RX1)`, `GND ↔ GND ESP32`.
-   - Sisi `HV`: `HV ← 5V`, `HV1 → RX PZEM-004T`, `HV2 ← TX PZEM-004T`, `GND ↔ GND PZEM-004T`.
-   - **Dilarang** menghubungkan langsung `GPIO16/17` ke header `5V/TX/RX` PZEM-004T tanpa BSS138, dan **dilarang** menyambung terminal `A+/B−` XY-K485 ke header TTL PZEM-004T.
+1. Siapkan **PZEM-004T V3.0 100 A dengan CT** (wiring aktual **tanpa BSS138**). Untuk kabel sangat jauh (`>1–2 m`), lihat [opsi dua XY-K485 dan isolator UART](#opsi-pln-dengan-dua-xy-k485) atau gunakan `PZEM-016` (native RS485). Hubungkan referensi `L ↔ +220 V` dan `N ↔ −220 V` pada cabang **PLN masuk/AC IN** (wajib aktif AC 220 V agar MCU PZEM menyala!) serta **`SHUNT/CT ↔ L (PLN)`**. Diagram PLN aktual: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Manual PZEM-004T V3.0](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)
+2. Pada sisi data **wiring aktual (tanpa BSS138)**, hubungkan langsung `PZEM-004T ↔ ESP32`:
+   - `5V` PZEM ↔ `5V` ESP32
+   - `GND` PZEM ↔ `GND` ESP32
+   - `RX` PZEM ↔ `GPIO17` (`TX1` ESP32)
+   - `TX` PZEM ↔ `GPIO16` (`RX1` ESP32)
+   - *(Opsional)* Modul **BSS138 Level Shifter (`3.3 V ↔ 5 V`)** dapat ditambahkan jika ingin membatasi tegangan logika ke `GPIO16`. **Dilarang** menyambung terminal `A+/B−` XY-K485 ke header TTL PZEM-004T.
 3. Anda dapat mengetes langsung via Serial CLI **`grid`** atau **`scan grid`** di `115200 baud` tanpa menunggu Wi-Fi/MQTT. Untuk publish otomatis ke HA, set `ENERGY_ENABLE_GRID 1`, pertahankan setelan PV yang lulus, biarkan `ENERGY_ENABLE_LOAD 0`, lalu upload ulang. Cek log boot `grid enabled UART1 RX=16 TX=17` dan cari `"ok":true` di log maupun topik `samoto_energy/<site>/grid`.
 4. Bandingkan `V` dan `Hz` dengan acuan pada titik yang sama. Dalam kondisi konsumsi wajar, cek `A`, `W`, `PF`, dan kenaikan total `kWh` PLN. Cek juga pembaruan PV tetap masuk. Di HA, pilih sensor total `kWh` PLN dan PV sebagai sumber **Energy Dashboard** setelah keduanya tervalidasi. [Energy Dashboard Home Assistant](https://www.home-assistant.io/docs/energy/)
 
@@ -104,9 +106,9 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
 Jika Serial Monitor menunjukkan `grid enabled` dan `rx=0/25 detail=timeout`:
 1. Jalankan perintah **`diag`** dan **`grid`** (yang mencetak `[RAW TX]` dan `[RAW RX]`).
-2. Pastikan **BSS138 Level Shifter** terpasang dengan `LV=3.3V` dan `HV=5V` (bukan sambungan TTL langsung 3.3 V ke 5 V).
-3. Pastikan terminal **`L` dan `N` PZEM-004T benar-benar mendapat tegangan AC 220 V** (memberi `5 V` di header TTL saja tidak menghidupkan MCU ukur PZEM).
-4. Cek jalur silang `GPIO17 (TX) → LV1/HV1 → RX PZEM` dan `TX PZEM → HV2/LV2 → GPIO16 (RX)` serta common `GND` sisi TTL. [Batas tegangan GPIO dari Espressif](https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/hardware-design.html#what-is-the-voltage-tolerance-of-gpios-of-esp-chips)
+2. Pastikan terminal **`L` dan `N` PZEM-004T benar-benar mendapat tegangan AC 220 V** (`L ↔ +220 V`, `N ↔ −220 V`, karena memberi `5 V` di header TTL saja tidak menghidupkan MCU ukur PZEM).
+3. Cek sambungan aktual `5V ↔ 5V`, `GND ↔ GND`, `GPIO17 (TX1) ↔ RX PZEM`, dan `GPIO16 (RX1) ↔ TX PZEM`.
+4. Bila optocoupler `PC817` mengalami kebocoran tegangan idle (`5.0 − 3.3 = 1.7 V > Vf`), pasang **BSS138 Level Shifter** (`LV=3.3V`, `HV=5V`) di antara `GPIO16/17` dan PZEM-004T. [Batas tegangan GPIO dari Espressif](https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/hardware-design.html#what-is-the-voltage-tolerance-of-gpios-of-esp-chips)
 
 Jika desain UART memakai GND bersama, satu sumber DC 5 V stabil boleh mencatu ESP32 dan header komunikasi `5V` PZEM (+ pin `HV` BSS138). Gunakan satu jalur catu masuk ke ESP32. Saat USB komputer memberi daya ke ESP32 untuk Serial Monitor, pisahkan VBUS komputer dari keluaran 5 V adaptor eksternal. [Panduan catu ESP32-DevKitC sebagai rujukan](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
 
@@ -149,7 +151,7 @@ Semua diagram memakai **ESP32 B monitor terpisah** (`samoto_energy_monitor`) yan
 | Lembar | Yang diperlihatkan |
 |---|---|
 | **Arsitektur lengkap 2 ESP32 (`IHF6200` & `ILS6300`)** | [IHF6200 Energy Monitor](../../ihf6200/docs/diagrams/ihf6200-energy-monitor.svg) · [ILS6300 Energy Monitor](../../ils6300/docs/diagrams/ils6300-energy-monitor.svg) |
-| **Wiring utama PLN: PZEM-004T V3.0 ↔ BSS138 ↔ ESP32 B** | [IHF6200 PLN BSS138](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300 PLN BSS138](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) |
+| **Wiring utama PLN: PZEM-004T ↔ ESP32 B (Tanpa BSS138)** | [IHF6200 PLN](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300 PLN](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) |
 | **Uji meja PV: PZEM-017 ↔ 1× XY-K485 ↔ ESP32 B** | [IHF6200 Uji Meja PV](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300 Uji Meja PV](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg) |
 | **Wiring panel PV permanen: PZEM-017 + Shunt 100 A** | [IHF6200 Panel PV](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300 Panel PV](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) |
 | [Opsi PLN jarak jauh (`>1–2 m`): 2× XY-K485 + Isolator](../diagrams/samoto-energy-pzem-004t-pln-dua-xy-k485.svg) | Opsi generik memakai spare XY-K485 untuk bus RS485 jarak jauh ke PZEM-004T (atau ganti ke PZEM-016). |
@@ -157,15 +159,15 @@ Semua diagram memakai **ESP32 B monitor terpisah** (`samoto_energy_monitor`) yan
 
 > Panduan & diagram spesifik per unit: **[GUIDE-IHF6200.md](../../ihf6200/docs/GUIDE-IHF6200.md)** · **[GUIDE-ILS6300.md](../../ils6300/docs/GUIDE-ILS6300.md)**
 
-Lembar utama di atas menggantikan rancangan lama TTL langsung `3.3V↔5V` agar optocoupler `PC817` pada PZEM-004T bekerja benar dan `GPIO16` terlindung dari tegangan `5 V`. AC OUT (`GPIO32/33`) tetap dicadangkan.
+Lembar utama di atas menggambarkan **wiring aktual saat ini** (`PZEM-004T` langsung `5V/GND/RX17/TX16` tanpa BSS138, serta `XY-K485` `VCC=5V`, `RX=18`, `TX=19` dengan adaptor 5 V eksternal di `PZEM-017`). AC OUT (`GPIO32/33`) tetap dicadangkan.
 
 ### Pin komunikasi dan catu
 
 | Titik | Port ESP32 | Pin data | Antarmuka |
 |---|---|---|---|
-| PZEM-004T PLN | UART1, 9600 8N1 | RX GPIO16, TX GPIO17 | Wajib via **BSS138 Level Shifter (`3.3V ↔ 5V`)** + AC 220 V L/N aktif |
-| PZEM-017 melalui XY-K485, uji meja | UART2, 9600 8N2 | RX GPIO27, TX GPIO26 (`ENERGY_PV_DE_PIN = -1`, GPIO23 kosong) | RS485 half-duplex auto-direction + catu RS485 `5 V` eksternal |
-| PZEM-017 melalui transceiver manual terisolasi, panel | UART2, 9600 8N2 | RX GPIO27, TX GPIO26, `DE+/RE = GPIO23` (`ENERGY_PV_DE_PIN = 23`) | RS485 terisolasi + catu sisi lapangan terpisah |
+| PZEM-004T PLN | UART1, 9600 8N1 | RX GPIO16, TX GPIO17, 5V, GND | Direct TTL aktual **tanpa BSS138** (`5V↔5V`, `GND↔GND`, `RX↔17`, `TX↔16`, `SHUNT/CT↔L`) + AC 220 V L/N aktif |
+| PZEM-017 melalui XY-K485, uji meja | UART2, 9600 8N2 | RX GPIO18, TX GPIO19 (`ENERGY_PV_DE_PIN = -1`, GPIO23 kosong) | RS485 half-duplex auto-direction + catu RS485 `5 V` eksternal |
+| PZEM-017 melalui transceiver manual terisolasi, panel | UART2, 9600 8N2 | RX GPIO18, TX GPIO19, `DE+/RE = GPIO23` (`ENERGY_PV_DE_PIN = 23`) | RS485 terisolasi + catu sisi lapangan terpisah |
 | PZEM-004T beban, cadangan | UART0, 9600 8N1 saat polling | RX GPIO32, TX GPIO33 | Ditunda (`ENERGY_ENABLE_LOAD = 0`); biarkan pin kosong |
 | Serial Monitor | UART0, 115200 8N1 | GPIO3/GPIO1 melalui USB bawaan board | CLI diagnosa interaktif (`help`, `status`, `diag`, `grid`, `pv`, `scan`, `raw`, `pins`) |
 
@@ -196,7 +198,7 @@ Pada sisi DC PZEM-017, diagram vendor menempatkan shunt seri di jalur negatif. K
 
 Pada PZEM-017, hubungkan A/B ke pasangan bus transceiver sesuai label kedua modul. Port RS485 pasif dan memerlukan catu 5 V eksternal. Pilih sumber berkapasitas lebih dari 100 mA. Pada instalasi terisolasi, gunakan catu dan referensi GND sisi lapangan serta pertahankan pemisahannya dari GND host. Untuk tegangan ukur di bawah 7 V, vendor meminta catu kerja 5 V independen melalui micro-USB meter. Catu itu terpisah fungsinya dari catu port RS485. Gunakan adaptor yang sesuai untuk catu kerja meter, dengan USB komputer hanya untuk ESP32. [Katalog Peacefair, PZEM-017](https://www.paulobrites.com.br/wp-content/uploads/2021/05/Peacefair-catalogo.pdf#page=16)
 
-Pada transceiver RS485 manual, hubungkan DI ke TX, RO ke RX, serta DE dan /RE ke GPIO23. Gunakan transceiver dengan kondisi menerima saat ESP32 reset. Pisahkan bus meter dari RS485 BMS dan Pylontech. PV memakai UART2 di GPIO27/26. Dalam tahap USB, PV dan PLN, UART0 terus menangani Serial Monitor 115200. GPIO23 kembali LOW setelah pengiriman permintaan.
+Pada transceiver RS485 manual, hubungkan DI ke TX, RO ke RX, serta DE dan /RE ke GPIO23. Gunakan transceiver dengan kondisi menerima saat ESP32 reset. Pisahkan bus meter dari RS485 BMS dan Pylontech. PV memakai UART2 di GPIO18 (RX)/GPIO19 (TX). Dalam tahap USB, PV dan PLN, UART0 terus menangani Serial Monitor 115200. GPIO23 kembali LOW setelah pengiriman permintaan.
 
 ### Wiring uji meja PZEM-017 dengan XY-K485
 
@@ -204,18 +206,18 @@ Gunakan varian XY-K485 auto-direction dengan logika 3,3 V yang sudah diverifikas
 
 | Dari | Ke | Fungsi |
 |---|---|---|
-| ESP32 `TX GPIO26` | Input TTL XY-K485 (`TXD` pada diagram bridge) | Kirim permintaan Modbus |
-| Output TTL XY-K485 (`RXD` pada diagram bridge) | ESP32 `RX GPIO27` | Baca respons Modbus |
-| ESP32 `3V3` dan `GND` | `VCC` dan `GND` XY-K485 | Catu dan referensi untuk varian 3,3 V |
+| ESP32 `TX GPIO19` | `TX` (`TXD`) XY-K485 | Kirim permintaan Modbus |
+| `RX` (`RXD`) XY-K485 | ESP32 `RX GPIO18` | Baca respons Modbus |
+| ESP32 `5V` dan `GND` | `VCC` dan `GND` XY-K485 | Catu dan referensi XY-K485 (wiring aktual) |
 | XY-K485 `A+` dan `B−` | `A` dan `B` port RS485 PZEM-017 | Pasangan diferensial |
-| Catu meja 5 V eksternal | `5V` dan `GND` port RS485 PZEM-017 | Catu komunikasi meter |
+| Adaptor 5 V eksternal (`+5V` / `−GND`) | `5V` dan `GND` port RS485 PZEM-017 | Catu komunikasi meter |
 | `GPIO23` dan terminal `E` XY-K485 | Kosong pada uji meja | Arah ditangani modul. E adalah terminal opsional untuk shield/earth sesuai varian. |
 
 Ikuti fungsi input dan output TTL pada papan yang dipakai. Sebagian varian menamai `TXD/RXD` dari sudut pandang MCU. Verifikasi pemetaan dan level keluaran sebelum menyambung ke GPIO. Gunakan referensi port RS485 sesuai manual modul. Terminal `E` dibiarkan kosong pada uji meja dan jalur catu 5 V kembali ke terminal `GND` port meter. Diagram ini berfokus pada data dan catu komunikasi. Terminal ukur DC serta sense shunt mengikuti manual PZEM-017.
 
 ### Satu ESP32 WROOM-32 dengan SC16IS752
 
-Bagian ini hanya berlaku jika operator memilih menggabungkan bridge dan monitor ke satu ESP32. Instalasi dua ESP32 memakai dua UART hardware per board. SC16IS752, ISO3082DW, dan ISO7721D adalah komponen pilihan untuk rancangan migrasi ini. Untuk instalasi sekarang, ikuti pemetaan UART bridge dan monitor masing-masing. Pada WROOM-32 klasik, pasangan GPIO26/27 melayani inverter di ESP32 bridge dan melayani PV di ESP32 monitor. Pasangan GPIO17/16 melayani Shoto di ESP32 bridge dan melayani PLN di ESP32 monitor.
+Bagian ini hanya berlaku jika operator memilih menggabungkan bridge dan monitor ke satu ESP32. Instalasi dua ESP32 memakai dua UART hardware per board. SC16IS752, ISO3082DW, dan ISO7721D adalah komponen pilihan untuk rancangan migrasi ini. Untuk instalasi sekarang, ikuti pemetaan UART bridge dan monitor masing-masing. Pada WROOM-32 klasik, pasangan GPIO26/27 melayani inverter di ESP32 bridge, sedangkan di ESP32 monitor jalur PV memakai GPIO18 (RX) / GPIO19 (TX). Pasangan GPIO17/16 melayani Shoto di ESP32 bridge dan melayani PLN di ESP32 monitor.
 
 Diagram ini mempertahankan pin **ESP32 DevKit WROOM-32 klasik** untuk kedua XY-K485. GPIO26 dan GPIO27 membentuk satu UART inverter. Pada ESP32-S3 DevKitC, GPIO26 dan GPIO27 umumnya dipakai untuk flash atau PSRAM, sehingga jalur ini perlu dipetakan ulang untuk varian S3. [GPIO ESP32-S3 dari Espressif](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/gpio.html)
 
