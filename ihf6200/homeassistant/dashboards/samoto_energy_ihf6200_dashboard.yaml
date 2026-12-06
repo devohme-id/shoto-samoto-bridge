@@ -10,7 +10,7 @@ views:
     column_span: 3
     cards:
     - type: heading
-      heading: Aliran daya langsung
+      heading: Aliran daya langsung IHF6200
     - type: custom:power-flow-card-plus
       title: Samoto IHF6200
       clickable_entities: true
@@ -25,7 +25,7 @@ views:
       entities:
         grid:
           entity: sensor.samoto_energy_ihf6200_grid_power
-          name: PLN
+          name: Power Grid
           display_zero_state: true
           secondary_info:
             entity: sensor.samoto_energy_ihf6200_grid_voltage
@@ -50,7 +50,7 @@ views:
             unit_of_measurement: V
             decimals: 1
         home:
-          name: Beban
+          name: Load
           # Otomatis menghitung Beban = PLN + PV + Discharge - Charge.
           # Jika nanti meter PZEM beban (ENERGY_ENABLE_LOAD=1) sudah dipasang,
           # hapus tanda # pada 2 baris di bawah:
@@ -59,7 +59,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: PLN masuk
+      heading: PLN Masuk IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_grid_power
       name: Daya aktif
@@ -78,7 +78,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Panel surya
+      heading: Panel surya IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_pv_status
       name: Status pengukuran
@@ -94,7 +94,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Beban inverter
+      heading: Beban inverter IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_load_power
       name: Daya aktif
@@ -113,7 +113,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Baterai Shoto
+      heading: Baterai Shoto IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_battery_mode
       name: Arah daya
@@ -135,7 +135,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Histori daya
+      heading: Histori daya IHF6200
     - type: history-graph
       hours_to_show: 24
       entities:
@@ -155,7 +155,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Impor PLN
+      heading: Impor PLN IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_grid_energy
       name: Total meter
@@ -171,7 +171,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Produksi PV
+      heading: Produksi PV IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_pv_energy
       name: Total meter
@@ -187,7 +187,7 @@ views:
   - type: grid
     cards:
     - type: heading
-      heading: Konsumsi beban
+      heading: Konsumsi beban IHF6200
     - type: tile
       entity: sensor.samoto_energy_ihf6200_load_energy
       name: Total meter
