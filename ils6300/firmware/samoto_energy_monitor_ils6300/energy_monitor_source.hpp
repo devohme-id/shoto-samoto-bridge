@@ -8,9 +8,13 @@
 #include "energy_settings.hpp"
 #include "pzem_protocol.hpp"
 
+#if !ENERGY_DEBUG_SERIAL_ONLY && ENERGY_ENABLE_OTA
+#include <ArduinoOTA.h>
+#endif
+
 namespace {
 
-constexpr char kSwVersion[] = "2.0.0";
+constexpr char kSwVersion[] = "2.1.0";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -29,7 +33,8 @@ bool pvUartReady = false;
 
 #if !ENERGY_DEBUG_SERIAL_ONLY
 constexpr uint32_t kReconnectMs = 5000;
-constexpr bool kNetworkConfigured = ENERGY_WIFI_SSID[0] != '\0' && ENERGY_MQTT_HOST[0] != '\0';
+constexpr bool kWifiConfigured = ENERGY_WIFI_SSID[0] != '\0';
+constexpr bool kNetworkConfigured = kWifiConfigured && ENERGY_MQTT_HOST[0] != '\0';
 
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
@@ -39,7 +44,66 @@ uint32_t lastWifiLog = 0;
 uint32_t mqttConnections = 0;
 wl_status_t lastWifiStatus = WL_NO_SHIELD;
 bool mqttOnline = false;
+
+#if ENERGY_ENABLE_OTA
+bool otaInitialized = false;
+bool otaInProgress = false;
+uint8_t lastOtaPct = 255;
+
+void ensureOta() {
+    if (otaInitialized) return;
+    ArduinoOTA.setPort(ENERGY_OTA_PORT);
+    ArduinoOTA.setHostname(kClientId);
+    if (ENERGY_OTA_PASSWORD[0] != '\0') {
+        ArduinoOTA.setPassword(ENERGY_OTA_PASSWORD);
+    }
+    ArduinoOTA.onStart([]() {
+        otaInProgress = true;
+        lastOtaPct = 255;
+        const char* kind = (ArduinoOTA.getCommand() == U_FLASH) ? "sketch" : "filesystem";
+        Serial.printf("\n[OTA] Start updating %s (%s)\n", kind, kClientId);
+    });
+    ArduinoOTA.onEnd([]() {
+        otaInProgress = false;
+        Serial.println("\n[OTA] End (rebooting...)");
+        Serial.flush();
+    });
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+        if (total == 0) return;
+        const uint8_t pct = static_cast<uint8_t>((progress * 100u) / total);
+        if (pct / 10u != lastOtaPct / 10u || pct == 100u) {
+            lastOtaPct = pct;
+            Serial.printf("[OTA] Progress: %u%%\n", static_cast<unsigned>(pct));
+        }
+    });
+    ArduinoOTA.onError([](ota_error_t error) {
+        otaInProgress = false;
+        const char* msg = "unknown";
+        if (error == OTA_AUTH_ERROR) msg = "auth_failed";
+        else if (error == OTA_BEGIN_ERROR) msg = "begin_failed";
+        else if (error == OTA_CONNECT_ERROR) msg = "connect_failed";
+        else if (error == OTA_RECEIVE_ERROR) msg = "receive_failed";
+        else if (error == OTA_END_ERROR) msg = "end_failed";
+        Serial.printf("[OTA] Error[%u]: %s\n", static_cast<unsigned>(error), msg);
+    });
+    ArduinoOTA.begin();
+    otaInitialized = true;
+    Serial.printf("[OTA] Ready host=%s.local ip=%s port=%u auth=%s\n",
+                  kClientId,
+                  WiFi.localIP().toString().c_str(),
+                  static_cast<unsigned>(ENERGY_OTA_PORT),
+                  ENERGY_OTA_PASSWORD[0] != '\0' ? "set" : "open");
+}
 #endif
+#endif
+
+inline bool isOtaActive() {
+#if !ENERGY_DEBUG_SERIAL_ONLY && ENERGY_ENABLE_OTA
+    return otaInProgress;
+#else
+    return false;
+#endif
+}
 
 struct PzemReply {
     uint8_t frame[25] = {};
@@ -564,6 +628,15 @@ void printNetStatus() {
                   mqttOnline ? "YES" : "NO",
                   static_cast<unsigned long>(mqttConnections),
                   mqtt.state(), mqttStateText(mqtt.state()));
+#if ENERGY_ENABLE_OTA
+    Serial.printf("[OTA] Host=%s.local | port=%u | auth=%s | ready=%s\n",
+                  kClientId,
+                  static_cast<unsigned>(ENERGY_OTA_PORT),
+                  ENERGY_OTA_PASSWORD[0] != '\0' ? "set" : "open",
+                  otaInitialized ? "YES" : "NO");
+#else
+    Serial.println("[OTA] Disabled (ENERGY_ENABLE_OTA=0)");
+#endif
 #endif
 }
 
@@ -872,19 +945,24 @@ void setup() {
 #else
     std::snprintf(onlineTopic, sizeof(onlineTopic), "%s/status", kMqttPrefix);
 
-    if (!kNetworkConfigured) {
+    if (!kWifiConfigured) {
         Serial.printf("[CONFIG] Wi-Fi SSID=%s MQTT host=%s (polling lokal & CLI tetap aktif)\n",
                       ENERGY_WIFI_SSID[0] ? "set" : "missing", ENERGY_MQTT_HOST[0] ? "set" : "missing");
     } else {
         WiFi.persistent(false);
         WiFi.mode(WIFI_STA);
         WiFi.setAutoReconnect(true);
+        WiFi.setSleep(false);
         Serial.println("[WiFi] Connecting");
         WiFi.begin(ENERGY_WIFI_SSID, ENERGY_WIFI_PASSWORD);
-        mqtt.setServer(ENERGY_MQTT_HOST, ENERGY_MQTT_PORT);
-        mqtt.setSocketTimeout(2);
-        mqtt.setKeepAlive(15);
-        if (!mqtt.setBufferSize(768)) Serial.println("[MQTT] Could not allocate discovery buffer");
+        if (kNetworkConfigured) {
+            mqtt.setServer(ENERGY_MQTT_HOST, ENERGY_MQTT_PORT);
+            mqtt.setSocketTimeout(2);
+            mqtt.setKeepAlive(15);
+            if (!mqtt.setBufferSize(768)) Serial.println("[MQTT] Could not allocate discovery buffer");
+        } else {
+            Serial.println("[CONFIG] MQTT host unset (Wi-Fi & OTA aktif, MQTT nonaktif)");
+        }
     }
 #endif
     Serial.println("Ketik 'help' untuk perintah diagnosa Serial Monitor.");
@@ -895,8 +973,14 @@ void loop() {
 
     const uint32_t now = millis();
 #if !ENERGY_DEBUG_SERIAL_ONLY
-    if (kNetworkConfigured && ensureWifi(now)) {
-        ensureMqtt(now);
+    if (kWifiConfigured && ensureWifi(now)) {
+#if ENERGY_ENABLE_OTA
+        ensureOta();
+        ArduinoOTA.handle();
+#endif
+        if (kNetworkConfigured && !isOtaActive()) {
+            ensureMqtt(now);
+        }
     }
 #endif
 
@@ -917,7 +1001,7 @@ void loop() {
 #endif
     }
 
-    if (pollImmediately || now - lastPoll >= kPollMs) {
+    if (!isOtaActive() && (pollImmediately || now - lastPoll >= kPollMs)) {
         pollImmediately = false;
         lastPoll = now;
         runPollCycle();

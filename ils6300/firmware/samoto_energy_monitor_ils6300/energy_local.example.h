@@ -38,6 +38,18 @@
 #define ENERGY_PV_DE_PIN -1
 #endif
 
+// OTA LAN-only via Arduino IDE (Network Port) atau PlatformIO (espota).
+// Default aktif saat Wi-Fi tersambung; isi password agar upload OTA terproteksi.
+#ifndef ENERGY_ENABLE_OTA
+#define ENERGY_ENABLE_OTA 1
+#endif
+#ifndef ENERGY_OTA_PORT
+#define ENERGY_OTA_PORT 3232
+#endif
+#ifndef ENERGY_OTA_PASSWORD
+#define ENERGY_OTA_PASSWORD ""
+#endif
+
 // Set 1 untuk debug PZEM di Serial Monitor (115200 baud) tanpa Wi-Fi/MQTT/HA.
 // Catatan: Serial CLI (help, status, diag, grid, pv, scan, raw, pins) tetap aktif pada mode 0 maupun 1.
 // #define ENERGY_DEBUG_SERIAL_ONLY 1

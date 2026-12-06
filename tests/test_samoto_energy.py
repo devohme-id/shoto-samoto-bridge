@@ -118,6 +118,25 @@ class TestSamotoEnergy(unittest.TestCase):
         self.assertLess(loop_body.index("handleSerialCli();"), loop_body.index("runPollCycle();"))
         self.assertNotIn("return;", loop_body, "loop() must not early-return when Wi-Fi/MQTT is down")
 
+    def test_energy_firmware_ota_support_across_models(self):
+        for site in ("ihf6200", "ils6300"):
+            with self.subTest(site=site):
+                fw = REPO_ROOT / site / "firmware" / f"samoto_energy_monitor_{site}"
+                src = (fw / "energy_monitor_source.hpp").read_text(encoding="utf-8")
+                settings = (fw / "energy_settings.hpp").read_text(encoding="utf-8")
+                example = (fw / "energy_local.example.h").read_text(encoding="utf-8")
+                pio = (fw / "platformio.ini").read_text(encoding="utf-8")
+
+                for token in ("ENERGY_ENABLE_OTA", "ENERGY_OTA_PORT", "ENERGY_OTA_PASSWORD"):
+                    self.assertIn(token, settings)
+                    self.assertIn(token, example)
+                for token in ("#include <ArduinoOTA.h>", "ArduinoOTA.setHostname(kClientId);",
+                              "ArduinoOTA.begin();", "ArduinoOTA.handle();"):
+                    self.assertIn(token, src)
+                self.assertIn(f"[env:energy_{site}_ota]", pio)
+                self.assertIn("upload_protocol = espota", pio)
+                self.assertIn(f"samoto-energy-{site}.local", pio)
+
     def test_energy_svg_diagrams_valid_xml_standardized_and_links_exist(self):
         for site, other in (("ihf6200", "ils6300"), ("ils6300", "ihf6200")):
             diagrams_dir = REPO_ROOT / site / "docs" / "diagrams"

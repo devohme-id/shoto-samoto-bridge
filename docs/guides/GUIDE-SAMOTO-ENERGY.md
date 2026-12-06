@@ -249,13 +249,18 @@ Mulai dengan uji I²C dan baca kedua meter di meja. Gunakan firmware gabungan ya
 
 ## C. Build dan instal firmware
 
-1. Untuk **Arduino IDE**, pilih sketch sesuai inverter dari tabel di bawah. Di folder sketch yang dipilih, siapkan **`energy_local.h`** dari `energy_local.example.h`, atau salin pengaturan Wi‑Fi dan MQTT dari [folder monitor umum](../../ihf6200/firmware/samoto_energy_monitor_ihf6200). Gunakan file lokal tiap sketch untuk setelan meter dan PV masing-masing inverter. Git mengabaikan semua file `energy_local.h` tersebut. Pertahankan struktur repositori karena sketch memakai symlink ke kode bersama.
-2. Biarkan kedua baris `ENERGY_SITE_*` dalam `energy_local.h` berupa komentar. Sketch bernama menentukan profil. Instal **PubSubClient**, pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, upload **115200**, dan pilih port USB ESP32 monitor.
-3. Untuk **PlatformIO**, gunakan [folder monitor umum](../../ihf6200/firmware/samoto_energy_monitor_ihf6200) dan siapkan `energy_local.h` di folder tersebut. Biarkan kedua baris `ENERGY_SITE_*` berupa komentar. Environment memilih profil. Gunakan satu environment per board.
+1. Untuk **Arduino IDE**, pilih sketch sesuai inverter dari tabel di bawah. Di folder sketch yang dipilih, siapkan **`energy_local.h`** dari `energy_local.example.h`. Gunakan file lokal tiap sketch untuk setelan meter, PV, Wi-Fi/MQTT, serta OTA (`ENERGY_ENABLE_OTA = 1`, `ENERGY_OTA_PORT = 3232`, `ENERGY_OTA_PASSWORD`) masing-masing inverter. Git mengabaikan semua file `energy_local.h` tersebut.
+2. Biarkan kedua baris `ENERGY_SITE_*` dalam `energy_local.h` berupa komentar. Sketch bernama menentukan profil. Instal **PubSubClient**, pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, upload **115200**, dan pilih port USB ESP32 monitor untuk upload pertama (atau pilih **Network Port** `samoto-energy-ihf6200 at <IP>` / `samoto-energy-ils6300 at <IP>` untuk upload **OTA** berikutnya setelah `v2.1.0` terpasang).
+3. Untuk **PlatformIO**, gunakan folder sketch masing-masing model (`ihf6200/firmware/samoto_energy_monitor_ihf6200` atau `ils6300/firmware/samoto_energy_monitor_ils6300`) dan siapkan `energy_local.h` di folder tersebut. Biarkan kedua baris `ENERGY_SITE_*` berupa komentar. Gunakan environment USB (`energy_ihf6200` / `energy_ils6300`) untuk flash awal atau environment OTA (`energy_ihf6200_ota` / `energy_ils6300_ota`) untuk upload lewat Wi-Fi LAN:
 
    ```bash
-   pio run -d firmware/samoto_energy_monitor -e energy_ihf6200 -t upload
-   pio run -d firmware/samoto_energy_monitor -e energy_ils6300 -t upload
+   # Upload USB awal
+   pio run -d ihf6200/firmware/samoto_energy_monitor_ihf6200 -e energy_ihf6200 -t upload
+   pio run -d ils6300/firmware/samoto_energy_monitor_ils6300 -e energy_ils6300 -t upload
+
+   # Upload OTA LAN-only (setelah v2.1.0 berjalan di Wi-Fi yang sama)
+   pio run -d ihf6200/firmware/samoto_energy_monitor_ihf6200 -e energy_ihf6200_ota -t upload
+   pio run -d ils6300/firmware/samoto_energy_monitor_ils6300 -e energy_ils6300_ota -t upload
    ```
 
 4. Setelan default `0xF8` adalah alamat umum Peacefair untuk **satu meter pada satu jalur**. Jika meter unit tertentu memerlukan alamat unicast, isi `ENERGY_GRID_ADDR` atau `ENERGY_PV_ADDR` sesuai alamat aktual. Firmware membaca register meter tanpa mengatur alamat atau shunt.
@@ -273,7 +278,7 @@ Firmware membaca input register meter dengan `04H` dan memeriksa setelan shunt P
 
 ### Verifikasi broker & Serial Monitor CLI (`115200 baud`) setelah upload
 
-Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32 B monitor. Saat boot, `[ENERGY]` menampilkan Client ID, versi firmware (`v2.0.0`), prefix MQTT dan kode reset. `[PZEM]` menampilkan pin UART, alamat meter, serta status kanal. **Polling meter dan Serial CLI tetap aktif penuh meskipun Wi-Fi atau broker MQTT belum terhubung.**
+Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32 B monitor. Saat boot, `[ENERGY]` menampilkan Client ID, versi firmware (`v2.1.0`), prefix MQTT dan kode reset. `[PZEM]` menampilkan pin UART, alamat meter, serta status kanal. Saat Wi-Fi tersambung, `[OTA] Ready host=samoto-energy-<site>.local ip=... port=3232` muncul otomatis. **Polling meter dan Serial CLI tetap aktif penuh meskipun Wi-Fi atau broker MQTT belum terhubung.**
 
 #### Daftar Perintah Serial CLI (`samoto_energy_monitor`)
 
@@ -289,7 +294,7 @@ Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32
 | `raw` | Toggle log heksadesimal mentah `[RAW TX]` & `[RAW RX]` pada setiap transaksi Modbus. |
 | `autolog` | Toggle log periodik `[PZEM]` tiap 5 detik di Serial Monitor (`ON`/`OFF`). |
 | `pins` | Mencetak peta pin ESP32 B, syarat **BSS138 Level Shifter (PLN)**, dan **XY-K485 / 5V RS485 (PV)** langsung di layar. |
-| `net` / `mqtt` | Status Wi-Fi (`SSID`, `IP`, `RSSI`) dan MQTT (`host`, `client`, `online`, `rc`); `mqtt republish` mengirim ulang konfigurasi HA discovery. |
+| `net` / `mqtt` | Status Wi-Fi (`SSID`, `IP`, `RSSI`), MQTT (`host`, `client`, `online`, `rc`), dan OTA (`host`, `port`, `auth`, `ready`); `mqtt republish` mengirim ulang konfigurasi HA discovery. |
 | `resetdiag` | Mengnolkan semua counter diagnostik (`ok/err/timeout/crc`) tanpa restart. |
 | `reboot` | Merestart ESP32 B dengan bersih. |
 
