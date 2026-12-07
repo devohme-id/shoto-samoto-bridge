@@ -2,7 +2,7 @@
 
 Instalasi memakai **dua ESP32 terpisah per inverter**:
 - **ESP32 A (`shoto_samoto_bridge`):** komunikasi BMS Shoto (`UART2` GPIO17/16) dan inverter Samoto (`UART1` GPIO26/27). **Tidak disentuh** agar proteksi baterai fail-closed tetap terisolasi.
-- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX18/TX19, `XY-K485` dengan `VCC ↔ 5V`, `GND ↔ GND`, `A ↔ A+`, `B ↔ B−`, `5V/GND` PZEM-017 dari adaptor `5 V` eksternal, `SHUNT ↔ PV` standar PZEM-017, `9600 8N2`, `ENERGY_REPLY_TIMEOUT_MS = 600`) dan **2. Source PLN (`PZEM-004T V3.0`)** melalui UART TTL langsung **tanpa BSS138** (`UART1`: `5V ↔ 5V`, `GND ↔ GND`, `RX ↔ GPIO17`, `TX ↔ GPIO16`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, `N ↔ −220 V`, `9600 8N1`). Firmware juga menambahkan pembuangan noise turnaround RS485 `2 ms` serta jeda `200 ms` antara request `0x03` shunt dan `0x04` PV pada PZEM-017.
+- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX19/TX18, `XY-K485` dengan `RX ↔ GPIO18 (TX2)`, `TX ↔ GPIO19 (RX2)`, `VCC ↔ 3.3V/5V`, `GND ↔ GND`, `A ↔ A+`, `B ↔ B−`, `5V/GND` PZEM-017 dari adaptor `5 V` eksternal, `SHUNT ↔ PV` standar PZEM-017, `9600 8N2`, `ENERGY_REPLY_TIMEOUT_MS = 600`) dan **2. Source PLN (`PZEM-004T V3.0`)** melalui UART TTL langsung **tanpa BSS138** (`UART1`: `5V ↔ 5V`, `GND ↔ GND`, `RX ↔ GPIO17`, `TX ↔ GPIO16`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, `N ↔ −220 V`, `9600 8N1`). Firmware juga menambahkan pembuangan noise turnaround RS485 `2 ms` serta jeda `200 ms` antara request `0x03` shunt dan `0x04` PV pada PZEM-017.
 
 Home Assistant menggabungkan telemetri keduanya di dashboard energi per inverter. Wiring pada kedua model inverter (`IHF6200` dan `ILS6300`) identik, hanya berbeda pada profil firmware.
 
@@ -83,9 +83,9 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 ### Tahap 3 — Pasang dan uji PZEM-017 untuk PV
 
 1. **Tentukan kelayakan string sebelum memasang meter pada panel.** Teknisi perlu memverifikasi Voc maksimum pada suhu terendah, margin terhadap batas meter, rating isolasi, proteksi DC, dan shunt 100 A yang cocok. PZEM-017 berating hingga 300 V DC. IHF6200 menerima hingga 500 V DC dan vendor mencantumkan Vmp optimal 300–400 V DC. ILS6300 memiliki Voc maksimum 245 V DC menurut vendor. Jika Voc string belum diketahui atau berada di luar batas dengan margin yang ditetapkan teknisi, hentikan tahap PV pada string itu. [Peacefair PZEM-017](https://en.peacefair.cn/product/786.html) · [Samoto IHF6200](https://samoto.co.id/products/ihf-6200/) · [Samoto ILS6300](https://samoto.co.id/products/ils-6300/)
-2. **Untuk konfigurasi `XY-K485 ↔ ESP32` dan `PZEM-017 ↔ XY-K485` aktual**, hubungkan `XY-K485` ke ESP32 B dengan **`RX ↔ GPIO18`**, **`TX ↔ GPIO19`**, **`VCC ↔ 5V`**, dan **`GND ↔ GND`** (`ENERGY_PV_DE_PIN = -1`). Pada sisi `PZEM-017`, hubungkan **`A ↔ A+`**, **`B ↔ B−`**, **`5V ↔ +5V (adaptor eksternal)`**, **`GND ↔ −GND (adaptor eksternal)`**, dan **`SHUNT ↔ PV`** sesuai dokumentasi standar PZEM-017 (shunt 100 A/75 mV seri di `PV−`, `U+` ke `PV+`, `U−` ke `PV−` sisi string). Jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
-3. Anda bisa menguji baca meter **seketika di Serial Monitor (`115200 baud`) dengan perintah `pv` atau `scan pv` bahkan sebelum `ENERGY_ENABLE_PV 1` diaktifkan**. Bila siap menerbitkan ke MQTT, set `ENERGY_ENABLE_PV 1`, isi `ENERGY_PV_DESIGN_VOC_V`, dan biarkan `ENERGY_PV_DE_PIN -1` untuk XY-K485 auto-direction (atau `23` untuk transceiver manual). Upload ulang sketch model yang sama.
-4. Cek log boot `pv UART2 RX=18 TX=19 DE=-1` (atau `DE=23` bila manual). Periksa topik `samoto_energy/ihf6200/pv` atau `samoto_energy/ils6300/pv` dan cari `"ok":true`. Firmware memeriksa setelan shunt 100 A (`0x0003 = 0x0000`) sebelum menerima data ukur.
+2. **Untuk konfigurasi `XY-K485 ↔ ESP32` dan `PZEM-017 ↔ XY-K485` aktual (terverifikasi `pvswap` pada `ILS6300`):** hubungkan `XY-K485` ke ESP32 B dengan **`RX ↔ GPIO18 (TX2)`**, **`TX ↔ GPIO19 (RX2)`**, **`VCC ↔ 3.3V` (atau `5V`)**, dan **`GND ↔ GND`** (`ENERGY_PV_DE_PIN = -1`, default `ENERGY_PV_RX = 19` / `ENERGY_PV_TX = 18` sejak `v2.1.2`). Pada sisi `PZEM-017`, hubungkan **`A ↔ A+`**, **`B ↔ B−`**, **`5V ↔ +5V (adaptor eksternal)`**, **`GND ↔ −GND (adaptor eksternal)`**, dan **`SHUNT ↔ PV`** sesuai dokumentasi standar PZEM-017 (shunt 100 A/75 mV seri di `PV−`, `U+` ke `PV+`, `U−` ke `PV−` sisi string). Jika DC uji `< 7 V`, beri daya kerja via port Micro-USB PZEM-017. Ikuti [peta pin di bawah](#wiring-uji-meja-pzem-017-dengan-xy-k485) dan diagram ([IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-bench-xy-k485.svg)).
+3. Anda bisa menguji baca meter **seketika di Serial Monitor (`115200 baud`) dengan perintah `pv`, `pvburst`, `pvswap`, atau `scan pv` bahkan sebelum `ENERGY_ENABLE_PV 1` diaktifkan**. Bila siap menerbitkan ke MQTT, set `ENERGY_ENABLE_PV 1`, isi `ENERGY_PV_DESIGN_VOC_V`, dan biarkan `ENERGY_PV_DE_PIN -1` untuk XY-K485 auto-direction (atau `23` untuk transceiver manual). Upload ulang sketch model yang sama.
+4. Cek log boot `pv UART2 RX=19 TX=18 DE=-1` (atau `DE=23` bila manual). Periksa topik `samoto_energy/ihf6200/pv` atau `samoto_energy/ils6300/pv` dan cari `"ok":true`. Firmware memeriksa setelan shunt 100 A (`0x0003 = 0x0000`) sebelum menerima data ukur.
 5. **Untuk string PV di panel**, gunakan jalur RS485 terisolasi (`Waveshare TTL TO RS485 (C)` atau IC terisolasi) dan catu sisi lapangan terpisah. Teknisi menentukan proteksi, verifikasi bebas tegangan pada bagian yang dikerjakan, dan penempatan shunt. Diagram panel PV: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-017-pv.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-017-pv.svg) · [Manual PZEM-017](https://www.rcscomponents.kiev.ua/datasheets/pzem-017%20-datasheet.pdf)
 
 **Lulus uji meja** jika perintah `pv` / MQTT membalas selama beberapa siklus dan tegangannya sesuai sumber uji. **Lulus tahap 3 pada instalasi** jika pembacaan PV dari string yang sudah lolos verifikasi sesuai acuan dan MQTT stabil. Jika `shunt_unreadable`, periksa catu 5 V port RS485, Micro-USB (bila `<7 V`), A/B, dan fungsi TX/RX. Jika `shunt_mismatch`, verifikasi setelan meter serta shunt fisik 100 A. Jika `above_design_voc`, hentikan pengukuran pada string dan minta teknisi memeriksa desain serta hasil ukur. GPIO32/33 tetap kosong.
@@ -159,15 +159,15 @@ Semua diagram memakai **ESP32 B monitor terpisah** (`samoto_energy_monitor`) yan
 
 > Panduan & diagram spesifik per unit: **[GUIDE-IHF6200.md](../../ihf6200/docs/GUIDE-IHF6200.md)** · **[GUIDE-ILS6300.md](../../ils6300/docs/GUIDE-ILS6300.md)**
 
-Lembar utama di atas menggambarkan **wiring aktual saat ini** (`PZEM-004T` langsung `5V/GND/RX17/TX16` tanpa BSS138, serta `XY-K485` `VCC=5V`, `RX=18`, `TX=19` dengan adaptor 5 V eksternal di `PZEM-017`). AC OUT (`GPIO32/33`) tetap dicadangkan.
+Lembar utama di atas menggambarkan **wiring aktual saat ini** (`PZEM-004T` langsung `5V/GND/RX17/TX16` tanpa BSS138, serta `XY-K485` `VCC=3.3V/5V`, `RX←GPIO18 (TX2)`, `TX→GPIO19 (RX2)` dengan adaptor 5 V eksternal di `PZEM-017`). AC OUT (`GPIO32/33`) tetap dicadangkan.
 
 ### Pin komunikasi dan catu
 
 | Titik | Port ESP32 | Pin data | Antarmuka |
 |---|---|---|---|
 | PZEM-004T PLN | UART1, 9600 8N1 | RX GPIO16, TX GPIO17, 5V, GND | Direct TTL aktual **tanpa BSS138** (`5V↔5V`, `GND↔GND`, `RX↔17`, `TX↔16`, `SHUNT/CT↔L`) + AC 220 V L/N aktif |
-| PZEM-017 melalui XY-K485, uji meja | UART2, 9600 8N2 | RX GPIO18, TX GPIO19 (`ENERGY_PV_DE_PIN = -1`, GPIO23 kosong) | RS485 half-duplex auto-direction + catu RS485 `5 V` eksternal |
-| PZEM-017 melalui transceiver manual terisolasi, panel | UART2, 9600 8N2 | RX GPIO18, TX GPIO19, `DE+/RE = GPIO23` (`ENERGY_PV_DE_PIN = 23`) | RS485 terisolasi + catu sisi lapangan terpisah |
+| PZEM-017 melalui XY-K485, uji meja | UART2, 9600 8N2 | RX GPIO19, TX GPIO18 (`ENERGY_PV_DE_PIN = -1`, GPIO23 kosong) | RS485 half-duplex auto-direction (`RX XY-K485←18`, `TX XY-K485→19`) + catu RS485 `5 V` eksternal |
+| PZEM-017 melalui transceiver manual terisolasi, panel | UART2, 9600 8N2 | RX GPIO19, TX GPIO18, `DE+/RE = GPIO23` (`ENERGY_PV_DE_PIN = 23`) | RS485 terisolasi + catu sisi lapangan terpisah |
 | PZEM-004T beban, cadangan | UART0, 9600 8N1 saat polling | RX GPIO32, TX GPIO33 | Ditunda (`ENERGY_ENABLE_LOAD = 0`); biarkan pin kosong |
 | Serial Monitor | UART0, 115200 8N1 | GPIO3/GPIO1 melalui USB bawaan board | CLI diagnosa interaktif (`help`, `status`, `diag`, `grid`, `pv`, `scan`, `raw`, `pins`) |
 
@@ -206,9 +206,9 @@ Gunakan varian XY-K485 auto-direction dengan logika 3,3 V yang sudah diverifikas
 
 | Dari | Ke | Fungsi |
 |---|---|---|
-| ESP32 `TX GPIO19` | `TX` (`TXD`) XY-K485 | Kirim permintaan Modbus |
-| `RX` (`RXD`) XY-K485 | ESP32 `RX GPIO18` | Baca respons Modbus |
-| ESP32 `5V` dan `GND` | `VCC` dan `GND` XY-K485 | Catu dan referensi XY-K485 (wiring aktual) |
+| ESP32 `TX GPIO18` | `RX` (`RXD`) XY-K485 | Kirim permintaan Modbus |
+| `TX` (`TXD`) XY-K485 | ESP32 `RX GPIO19` | Baca respons Modbus |
+| ESP32 `3V3`/`5V` dan `GND` | `VCC` dan `GND` XY-K485 | Catu dan referensi XY-K485 (wiring aktual tersolder) |
 | XY-K485 `A+` dan `B−` | `A` dan `B` port RS485 PZEM-017 | Pasangan diferensial |
 | Adaptor 5 V eksternal (`+5V` / `−GND`) | `5V` dan `GND` port RS485 PZEM-017 | Catu komunikasi meter |
 | `GPIO23` dan terminal `E` XY-K485 | Kosong pada uji meja | Arah ditangani modul. E adalah terminal opsional untuk shield/earth sesuai varian. |
@@ -250,7 +250,7 @@ Mulai dengan uji I²C dan baca kedua meter di meja. Gunakan firmware gabungan ya
 ## C. Build dan instal firmware
 
 1. Untuk **Arduino IDE**, pilih sketch sesuai inverter dari tabel di bawah. Di folder sketch yang dipilih, siapkan **`energy_local.h`** dari `energy_local.example.h`. Gunakan file lokal tiap sketch untuk setelan meter, PV, Wi-Fi/MQTT, serta OTA (`ENERGY_ENABLE_OTA = 1`, `ENERGY_OTA_PORT = 3232`, `ENERGY_OTA_PASSWORD`) masing-masing inverter. Git mengabaikan semua file `energy_local.h` tersebut.
-2. Biarkan kedua baris `ENERGY_SITE_*` dalam `energy_local.h` berupa komentar. Sketch bernama menentukan profil. Instal **PubSubClient**, pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, upload **115200**, dan pilih port USB ESP32 monitor untuk upload pertama (atau pilih **Network Port** `samoto-energy-ihf6200 at <IP>` / `samoto-energy-ils6300 at <IP>` untuk upload **OTA** berikutnya setelah `v2.1.0` terpasang).
+2. Biarkan kedua baris `ENERGY_SITE_*` dalam `energy_local.h` berupa komentar. Sketch bernama menentukan profil. Instal **PubSubClient**, pilih **ESP32 Dev Module**, **DIO**, **40 MHz**, upload **115200**, dan pilih port USB ESP32 monitor untuk upload pertama (atau pilih **Network Port** `samoto-energy-ihf6200 at <IP>` / `samoto-energy-ils6300 at <IP>` untuk upload **OTA** berikutnya setelah `v2.1.0`+ terpasang).
 3. Untuk **PlatformIO**, gunakan folder sketch masing-masing model (`ihf6200/firmware/samoto_energy_monitor_ihf6200` atau `ils6300/firmware/samoto_energy_monitor_ils6300`) dan siapkan `energy_local.h` di folder tersebut. Biarkan kedua baris `ENERGY_SITE_*` berupa komentar. Gunakan environment USB (`energy_ihf6200` / `energy_ils6300`) untuk flash awal atau environment OTA (`energy_ihf6200_ota` / `energy_ils6300_ota`) untuk upload lewat Wi-Fi LAN:
 
    ```bash
@@ -274,11 +274,11 @@ Mulai dengan uji I²C dan baca kedua meter di meja. Gunakan firmware gabungan ya
 
 **Jika kompilasi berhenti pada `ENERGY_SITE`**, sketch umum `samoto_energy_monitor.ino` memerlukan satu macro profil aktif di `energy_local.h` saat dibuka langsung di Arduino IDE. Pesan lama `Select exactly one ENERGY_SITE profile` muncul ketika kedua macro berupa komentar atau keduanya aktif. Pindah ke sketch bernama dan biarkan kedua macro di file lokal tetap dikomentari.
 
-Firmware membaca input register meter dengan `04H` dan memeriksa setelan shunt PZEM-017 dengan `03H`. Pemeriksaan alamat, panjang data, CRC, dan rentang dilakukan sebelum publish. Topik MQTT memakai `<prefix>/status`, `<prefix>/grid`, `<prefix>/load`, dan `<prefix>/pv`. Telemetri dikirim setiap sekitar 5 detik tanpa retensi. Status perangkat memakai LWT retained. Ketika pembacaan gagal, meter dikirim dengan `ok=false` dan alasan. HA menandai meter unavailable dan memakai expiry 20 detik bila pesan berhenti. Untuk data baterai, HA memakai `valid`, `has_telem`, LWT bridge dan expiry 15 detik. Daya (+) berarti charge, daya (−) berarti discharge. Kode monitor hanya mengirim telemetri MQTT.
+Firmware membaca input register meter dengan `04H` dan memeriksa setelan shunt PZEM-017 dengan `03H`. Pemeriksaan alamat, panjang data, CRC, dan rentang dilakukan sebelum publish. Topik MQTT memakai `<prefix>/status`, `<prefix>/grid`, `<prefix>/load`, dan `<prefix>/pv`. Telemetri dikirim secara non-blocking setiap sekitar 2 detik (`ENERGY_POLL_MS`, default `2000 ms` sejak `v2.1.1`) tanpa retensi. Status perangkat memakai LWT retained. Ketika pembacaan gagal, meter dikirim dengan `ok=false` dan alasan. HA menandai meter unavailable dan memakai expiry 20 detik bila pesan berhenti. Untuk data baterai, HA memakai `valid`, `has_telem`, LWT bridge dan expiry 15 detik. Daya (+) berarti charge, daya (−) berarti discharge. Kode monitor hanya mengirim telemetri MQTT.
 
 ### Verifikasi broker & Serial Monitor CLI (`115200 baud`) setelah upload
 
-Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32 B monitor. Saat boot, `[ENERGY]` menampilkan Client ID, versi firmware (`v2.1.0`), prefix MQTT dan kode reset. `[PZEM]` menampilkan pin UART, alamat meter, serta status kanal. Saat Wi-Fi tersambung, `[OTA] Ready host=samoto-energy-<site>.local ip=... port=3232` muncul otomatis. **Polling meter dan Serial CLI tetap aktif penuh meskipun Wi-Fi atau broker MQTT belum terhubung.**
+Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32 B monitor. Saat boot, `[ENERGY]` menampilkan Client ID, versi firmware (`v2.1.1`), prefix MQTT dan kode reset. `[PZEM]` menampilkan pin UART, alamat meter, serta status kanal. Saat Wi-Fi tersambung, `[OTA] Ready host=samoto-energy-<site>.local ip=... port=3232` muncul otomatis. **Mulai `v2.1.1`, `runPollCycle()` berjalan non-blocking sehingga Serial CLI dan OTA tetap responsif `< 5 ms` meski ada kanal PZEM yang sedang timeout.**
 
 #### Daftar Perintah Serial CLI (`samoto_energy_monitor`)
 
@@ -289,11 +289,13 @@ Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32
 | `diag` | Diagnosa mendalam per kanal: UART, pin, `DE`, jumlah `timeout`/`crc`/`other`, `rtt_ms`, `age_ms`, kode shunt PV, frame `TX`/`RX` hex terakhir, plus checklist hardware otomatis bila `timeout`. |
 | `grid [addr]` | Uji baca 1× seketika ke **PZEM-004T PLN** (`UART1` 9600 8N1) beserta frame `[RAW TX]`/`[RAW RX]` hex dan hasil dekode `V/A/W/Wh/Hz/PF/alarm` (bisa dipakai meski `ENERGY_ENABLE_GRID 0`). |
 | `pv [addr]` | Uji baca 1× seketika ke **PZEM-017 PV** (`UART2` 9600 8N2) membaca register shunt `0x0003` + telemetri DC (`V/A/W/Wh/ovAlarm/uvAlarm`) beserta `[RAW TX]`/`[RAW RX]` (bisa dipakai meski `ENERGY_ENABLE_PV 0`). |
+| `pvswap` | Menukar pin `RX↔TX` UART2 (`GPIO18↔GPIO19`) di software secara live **tanpa melepas solderan**, lalu menguji baca `PV` (jika berhasil, balikkan urutan `ENERGY_PV_RX`/`ENERGY_PV_TX` di `energy_local.h`). |
+| `pvburst` | Mengirim 25× request *read-only* `PvShunt` beruntun (~1,5 detik) agar kedipan LED `TX` pada `XY-K485` mudah terlihat saat diagnosa. |
 | `poll` | Memaksa 1 siklus polling penuh + publish MQTT seketika. |
 | `scan [grid\|pv]` | Memindai alamat Modbus *read-only* (`0xF8` dan `0x01..0x10`) di UART1 dan/atau UART2 untuk menemukan meter yang merespons. |
 | `raw` | Toggle log heksadesimal mentah `[RAW TX]` & `[RAW RX]` pada setiap transaksi Modbus. |
-| `autolog` | Toggle log periodik `[PZEM]` tiap 5 detik di Serial Monitor (`ON`/`OFF`). |
-| `pins` | Mencetak peta pin ESP32 B, syarat **BSS138 Level Shifter (PLN)**, dan **XY-K485 / 5V RS485 (PV)** langsung di layar. |
+| `autolog` | Toggle log periodik `[PZEM]` tiap siklus poll (`ENERGY_POLL_MS`, default `2000 ms`) di Serial Monitor (`ON`/`OFF`). |
+| `pins` | Mencetak peta pin ESP32 B, wiring langsung **PZEM-004T (PLN, tanpa BSS138)**, dan **XY-K485 / 5V RS485 (PV)** langsung di layar. |
 | `net` / `mqtt` | Status Wi-Fi (`SSID`, `IP`, `RSSI`), MQTT (`host`, `client`, `online`, `rc`), dan OTA (`host`, `port`, `auth`, `ready`); `mqtt republish` mengirim ulang konfigurasi HA discovery. |
 | `resetdiag` | Mengnolkan semua counter diagnostik (`ok/err/timeout/crc`) tanpa restart. |
 | `reboot` | Merestart ESP32 B dengan bersih. |
@@ -307,9 +309,9 @@ Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32
 ```
 
 - `[WiFi]` mencatat status saat menunggu, lalu IP dan RSSI saat tersambung.
-- `[MQTT]` mencatat percobaan koneksi, putus, koneksi ulang dan kegagalan publish. Contoh `rc=-2` menandakan koneksi TCP gagal, `rc=-4` timeout MQTT, dan `rc=4` atau `5` penolakan autentikasi atau izin. Firmware melanjutkan percobaan koneksi dengan interval minimum 5 detik sejak percobaan sebelumnya.
+- `[MQTT]` mencatat percobaan koneksi, putus, koneksi ulang dan kegagalan publish. Contoh `rc=-2` menandakan koneksi TCP gagal, `rc=-3` koneksi ditutup broker (*sering karena ada perangkat/ESP32 kedua di jaringan yang memakai `client_id` sama* — *session takeover* setiap 5 detik), `rc=-4` timeout MQTT, dan `rc=4` atau `5` penolakan autentikasi atau izin. Firmware menampilkan `[MQTT] HINT` beserta MAC/IP bila putus `< 3 detik` setelah konek dan melanjutkan percobaan koneksi dengan interval minimum 5 detik sejak percobaan sebelumnya.
 - `[PZEM]` mencetak nilai kanal aktif yang valid saat polling MQTT berjalan. Contoh terakhir menunjukkan kanal PLN sudah diaktifkan dan meter belum membalas. `short_frame` berarti jawaban terpotong. `address`, `function`, `byte_count`, `crc` dan `out_of_range` membantu menelusuri isi jawaban. Potongan respons yang diterima dicetak dalam heksadesimal pada kegagalan.
-- `[HEALTH]` mencetak uptime, sisa heap, RSSI, dan jumlah koneksi MQTT berhasil setiap sekitar satu menit selama jaringan dan broker terhubung.
+- `[HEALTH]` mencetak uptime, sisa heap, RSSI, dan jumlah koneksi MQTT berhasil setiap `30 detik` saat ada kanal aktif (atau setiap `15 detik` bila `GRID/PV/LOAD` seluruhnya nonaktif) agar Serial Monitor tetap terlihat hidup.
 
 Untuk memeriksa koneksi dari Home Assistant, buka **Settings → Devices & services → MQTT → Configure → Listen to a topic**. Dengarkan `samoto_energy/ihf6200/#` atau `samoto_energy/ils6300/#` selama sekitar 10 detik. [Cara memakai listener MQTT](https://www.home-assistant.io/integrations/mqtt/#testing-your-setup)
 
@@ -351,7 +353,7 @@ PNG berikut dirender dari YAML di atas menggunakan kartu dan tab bawaan Home Ass
      packages: !include_dir_named packages
    ```
 
-2. Jalankan **Developer Tools → YAML → Check configuration**. Setelah hasil valid, restart Home Assistant. Paket memakai `default_entity_id` untuk nama dashboard, jadi pastikan versi HA mendukung kunci tersebut. Periksa sensor dengan prefix `samoto_energy_ihf6200_` dan `samoto_energy_ils6300_` di Developer Tools → States.
+2. Jalankan **Developer Tools → YAML → Check configuration**. Setelah hasil valid, **Restart Home Assistant** penuh (wajib agar paket MQTT & `utility_meter` termuat; bila hanya mengandalkan MQTT Discovery, HA hanya membuat `binary_sensor.samoto_energy_<site>_connectivity` / `Koneksi monitor: Connected` sedangkan seluruh sensor & kartu dashboard akan menampilkan ***Entity not found***). Paket memakai `default_entity_id` untuk nama dashboard, jadi pastikan versi HA mendukung kunci tersebut. Periksa sensor dengan prefix `samoto_energy_ihf6200_` dan `samoto_energy_ils6300_` di Developer Tools → States.
 3. Di **Settings → Dashboards**, buat dashboard manual baru untuk inverter yang sedang diuji. Buka **Edit → Raw configuration editor**, tempel YAML dashboard yang sesuai, lalu simpan. View **Langsung** berisi meter dan grafik daya 24 jam. View **Energi** berisi kWh total, harian, bulanan dan tahunan.
 4. Opsional untuk Energy Dashboard bawaan. Tambahkan `sensor.samoto_energy_<site>_grid_energy` sebagai impor PLN dan `sensor.samoto_energy_<site>_pv_energy` sebagai produksi surya setelah masing-masing sumber tervalidasi. Gunakan sensor `*_energy` dari counter kumulatif. Entity periode dari Utility Meter dipakai di dashboard per inverter. Gunakan satu sumber untuk satu batas pengukuran dan pertahankan Recorder untuk sensor energi.
 

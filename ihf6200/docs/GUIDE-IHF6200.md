@@ -24,12 +24,17 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 
 1. Salin `energy_local.example.h` menjadi `energy_local.h` di folder `ihf6200/firmware/samoto_energy_monitor_ihf6200/` (biarkan kedua baris `#define ENERGY_SITE_*` tetap dikomentari).
 2. **PLN (`PZEM-004T V3.0`, tanpa BSS138 — wiring aktual):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO17 (TX1)`, `TX PZEM ↔ GPIO16 (RX1)`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, dan `N ↔ −220 V` (AC `220 V` wajib aktif agar MCU ukur menyala). Lihat [ihf6200-pzem-004t-pln.svg](diagrams/ihf6200-pzem-004t-pln.svg).
-3. **PV (`PZEM-017` ↔ `XY-K485` ↔ `ESP32 B`):** `XY-K485` terhubung `RX ↔ GPIO18`, `TX ↔ GPIO19`, `VCC ↔ 5V`, `GND ↔ GND` (`ENERGY_PV_DE_PIN = -1`); sisi meter `PZEM-017` terhubung `A ↔ A+`, `B ↔ B−`, `5V ↔ +5V (adaptor eksternal)`, `GND ↔ −GND (adaptor eksternal)`, dan `SHUNT ↔ PV` sesuai standar PZEM-017. Lihat [ihf6200-pzem-017-bench-xy-k485.svg](diagrams/ihf6200-pzem-017-bench-xy-k485.svg). Untuk panel PV permanen, verifikasi **`Voc` dingin `< 300 V DC`** dan pakai RS485 terisolasi sesuai [ihf6200-pzem-017-pv.svg](diagrams/ihf6200-pzem-017-pv.svg).
-4. Buka [samoto_energy_monitor_ihf6200.ino](../firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino), Upload via USB untuk instalasi awal (`v2.1.0`), lalu buka Serial Monitor `115200 baud` (upload berikutnya bisa lewat **OTA** port jaringan `samoto-energy-ihf6200 at <IP>` di Arduino IDE atau `pio run -e energy_ihf6200_ota -t upload`; isi `ENERGY_OTA_PASSWORD` di `energy_local.h` bila ingin proteksi sandi).
+3. **PV (`PZEM-017` ↔ `XY-K485` ↔ `ESP32 B`):** `XY-K485` terhubung **`RX ↔ GPIO18 (TX2)`**, **`TX ↔ GPIO19 (RX2)`**, `VCC ↔ 3.3V/5V`, `GND ↔ GND` (`ENERGY_PV_DE_PIN = -1`, `ENERGY_PV_RX = 19`, `ENERGY_PV_TX = 18`); sisi meter `PZEM-017` terhubung `A ↔ A+`, `B ↔ B−`, `5V ↔ +5V (adaptor eksternal)`, `GND ↔ −GND (adaptor eksternal)`, dan `SHUNT ↔ PV` sesuai standar PZEM-017. Lihat [ihf6200-pzem-017-bench-xy-k485.svg](diagrams/ihf6200-pzem-017-bench-xy-k485.svg). Untuk panel PV permanen, verifikasi **`Voc` dingin `< 300 V DC`** dan pakai RS485 terisolasi sesuai [ihf6200-pzem-017-pv.svg](diagrams/ihf6200-pzem-017-pv.svg).
+4. Buka [samoto_energy_monitor_ihf6200.ino](../firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino), Upload via USB untuk instalasi awal (`v2.1.1` non-blocking Serial CLI & polling `2 detik`), lalu buka Serial Monitor `115200 baud` (upload berikutnya bisa lewat **OTA** port jaringan `samoto-energy-ihf6200 at <IP>` di Arduino IDE atau `pio run -e energy_ihf6200_ota -t upload`; isi `ENERGY_OTA_PASSWORD` di `energy_local.h` bila ingin proteksi sandi).
 5. Jalankan CLI diagnosa: `help`, `pins`, `grid`, `pv`, `scan`, `diag`, `raw`.
 
 ## 4. Pemasangan di Home Assistant
 
-1. Salin `ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml` ke `/config/packages/`.
+1. Salin `ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml` ke `/config/packages/`, lalu pastikan `/config/configuration.yaml` memuat:
+   ```yaml
+   homeassistant:
+     packages: !include_dir_named packages
+   ```
+   Jalankan **Developer Tools → YAML → Check configuration** lalu **Restart Home Assistant** penuh (tanpa langkah ini MQTT Discovery hanya memunculkan `Koneksi monitor: Connected` sementara seluruh parameter dashboard Energi tampil *Entity not found*).
 2. Salin `automations_shoto_ihf6200.yaml` & `scripts_shoto_ihf6200.yaml` ke `/config/` dan tambahkan *named include* di `configuration.yaml`.
-3. Buat 2 dashboard terpisah dari `shoto_ihf6200_dashboard.yaml` (BMS) dan `samoto_energy_ihf6200_dashboard.yaml` (Energi).
+3. Pasang kartu HACS **`Power Flow Card Plus`** (`custom:power-flow-card-plus`), lalu buat 2 dashboard terpisah dari `shoto_ihf6200_dashboard.yaml` (BMS) dan `samoto_energy_ihf6200_dashboard.yaml` (Energi).

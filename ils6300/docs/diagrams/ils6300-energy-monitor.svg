@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1480" viewBox="0 0 1800 1480" role="img" aria-labelledby="title desc">
   <title id="title">ARSITEKTUR MONITOR ENERGI SAMOTO ILS6300 — ESP32 B TERPISAH (PV PZEM-017 + PLN PZEM-004T)</title>
-  <desc id="desc">Topologi 2 ESP32 terpisah khusus inverter Samoto ILS6300. ESP32 A menjalankan shoto_samoto_bridge_ils6300 (shoto_bridge/ils6300/bank). ESP32 B menjalankan samoto_energy_monitor_ils6300 (samoto_energy/ils6300): UART2 (RX18/TX19) ke XY-K485 (VCC 5V) menuju PZEM-017 PV (adaptor 5V eksternal, batas 300V DC vs ILS6300 245V DC), dan UART1 (RX16/TX17) langsung tanpa BSS138 menuju PZEM-004T PLN.</desc>
+  <desc id="desc">Topologi 2 ESP32 terpisah khusus inverter Samoto ILS6300. ESP32 A menjalankan shoto_samoto_bridge_ils6300 (shoto_bridge/ils6300/bank). ESP32 B menjalankan samoto_energy_monitor_ils6300 (samoto_energy/ils6300): UART2 (RX19/TX18) ke XY-K485 (VCC 3.3V/5V, RX←18, TX→19) menuju PZEM-017 PV (adaptor 5V eksternal, batas 300V DC vs ILS6300 245V DC), dan UART1 (RX16/TX17) langsung tanpa BSS138 menuju PZEM-004T PLN.</desc>
   <defs>
     <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#23384c"/></marker>
     <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker>
@@ -11,7 +11,7 @@
   <rect x="0" y="0" width="1800" height="1480" fill="#f4f7fb"/>
   <rect x="0" y="0" width="1800" height="112" fill="#0f2740"/>
   <text x="42" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="31" font-weight="700" fill="#ffffff">MONITOR ENERGI SAMOTO ILS6300 — ARSITEKTUR TERPISAH ESP32 B</text>
-  <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">Sketch: samoto_energy_monitor_ils6300.ino • MQTT: samoto_energy/ils6300 • XY-K485 VCC 5V (PV RX18/TX19) + TTL Langsung 5V (PLN RX16/TX17, Tanpa BSS138)</text>
+  <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">Sketch: samoto_energy_monitor_ils6300.ino • MQTT: samoto_energy/ils6300 • XY-K485 (PV RX19/TX18: RX←18, TX→19) + TTL Langsung 5V (PLN RX16/TX17, Tanpa BSS138)</text>
 
   <!-- Section 1: ESP32 A Bridge ILS6300 -->
   <rect x="35" y="128" width="1730" height="34" rx="6" fill="#1e3a5f"/>
@@ -66,9 +66,9 @@
   <circle cx="368" cy="582" r="6" fill="#ef4444"/>
   <text x="354" y="587" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#fca5a5" text-anchor="end">5V</text>
   <circle cx="368" cy="606" r="6" fill="#f59e0b"/>
-  <text x="354" y="611" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#fcd34d" text-anchor="end">GPIO19 (TX)</text>
+  <text x="354" y="611" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#fcd34d" text-anchor="end">GPIO18 (TX)</text>
   <circle cx="368" cy="630" r="6" fill="#3b82f6"/>
-  <text x="354" y="635" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#93c5fd" text-anchor="end">GPIO18 (RX)</text>
+  <text x="354" y="635" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#93c5fd" text-anchor="end">GPIO19 (RX)</text>
   <circle cx="368" cy="650" r="6" fill="#94a3b8"/>
   <text x="354" y="654" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#e2e8f0" text-anchor="end">GND (GPIO23 kosong: DE=-1)</text>
 
@@ -91,11 +91,11 @@
   <text x="647" y="384" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="middle">XY-K485 (AUTO-DIRECTION)</text>
   <text x="647" y="405" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#a5f3fc" text-anchor="middle">UART TTL 5V ↔ RS485 PV ILS6300</text>
   <circle cx="456" cy="436" r="6.5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="470" y="441" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">VCC (5V)</text>
+  <text x="470" y="441" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">VCC (3.3V/5V)</text>
   <circle cx="456" cy="472" r="6.5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="470" y="477" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">► TXD (in)</text>
+  <text x="470" y="477" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">► RX / RXD (in ← 18)</text>
   <circle cx="456" cy="508" r="6.5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="470" y="513" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">◄ RXD (out)</text>
+  <text x="470" y="513" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">◄ TX / TXD (out → 19)</text>
   <circle cx="456" cy="544" r="6.5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
   <text x="470" y="549" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">GND</text>
   <rect x="705" y="424" width="132" height="122" rx="6" fill="#0891b2" stroke="#67e8f9" stroke-width="1.5"/>
@@ -223,7 +223,7 @@
   <rect x="910" y="1148" width="855" height="154" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
   <text x="932" y="1177" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#92400e">WIRING &amp; HARDWARE AKTUAL ILS6300</text>
   <text x="932" y="1203" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#78350f">1. [AKTUAL PLN] Direct 5V/GND/TX17→RX/RX16←TX ke PZEM-004T tanpa BSS138 (AC 220V L/N ON).</text>
-  <text x="932" y="1227" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#78350f">2. [AKTUAL PV] XY-K485 VCC 5V (RX18/TX19) + adaptor 5V eksternal di port RS485 PZEM-017.</text>
+  <text x="932" y="1227" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#78350f">2. [AKTUAL PV] XY-K485 (RX←18 TX2, TX→19 RX2, VCC 3.3V/5V) + adaptor 5V eksternal di PZEM-017.</text>
   <text x="932" y="1251" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#451a03">3. [REKOMENDASI PANEL 24/7] Waveshare TTL TO RS485 (C) terisolasi untuk string PV.</text>
 
   <!-- Legend Strip -->

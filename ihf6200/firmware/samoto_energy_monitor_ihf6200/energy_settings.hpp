@@ -58,13 +58,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_GRID_TX
 #define ENERGY_GRID_TX 17
 #endif
+// Solder aktual XY-K485: RX modul <- GPIO18 (TX2 ESP32), TX modul -> GPIO19 (RX2 ESP32)
 #ifndef ENERGY_PV_RX
-//#define ENERGY_PV_RX 27
-#define ENERGY_PV_RX 18
+#define ENERGY_PV_RX 19
 #endif
 #ifndef ENERGY_PV_TX
-//#define ENERGY_PV_TX 26
-#define ENERGY_PV_TX 19
+#define ENERGY_PV_TX 18
 #endif
 // Default -1 = XY-K485 auto-direction (GPIO23 bebas); set 23 untuk transceiver manual DE + /RE.
 #ifndef ENERGY_PV_DE_PIN
@@ -72,6 +71,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #endif
 #ifndef ENERGY_REPLY_TIMEOUT_MS
 #define ENERGY_REPLY_TIMEOUT_MS 600
+#endif
+#ifndef ENERGY_POLL_MS
+#define ENERGY_POLL_MS 2000
+#endif
+#ifndef ENERGY_HEALTH_LOG_MS
+#define ENERGY_HEALTH_LOG_MS 30000
 #endif
 
 constexpr int8_t kGridRx = ENERGY_GRID_RX;
@@ -82,9 +87,15 @@ constexpr int8_t kPvDirection = ENERGY_PV_DE_PIN;
 constexpr int8_t kLoadRx = 32;
 constexpr int8_t kLoadTx = 33;
 constexpr uint32_t kReplyTimeoutMsCfg = ENERGY_REPLY_TIMEOUT_MS;
+constexpr uint32_t kPollMsCfg = ENERGY_POLL_MS;
+constexpr uint32_t kHealthLogMsCfg = ENERGY_HEALTH_LOG_MS;
 
 static_assert(kReplyTimeoutMsCfg >= 100 && kReplyTimeoutMsCfg <= 2000,
               "ENERGY_REPLY_TIMEOUT_MS must be between 100 and 2000 ms");
+static_assert(kPollMsCfg >= 1000 && kPollMsCfg <= 60000,
+              "ENERGY_POLL_MS must be between 1000 and 60000 ms");
+static_assert(kHealthLogMsCfg >= 5000 && kHealthLogMsCfg <= 300000,
+              "ENERGY_HEALTH_LOG_MS must be between 5000 and 300000 ms");
 static_assert(kPvDirection < 0 || (kPvDirection != kPvRx && kPvDirection != kPvTx),
               "ENERGY_PV_DE_PIN must not overlap PV RX/TX");
 static_assert(!(ENERGY_ENABLE_GRID && ENERGY_ENABLE_PV) ||

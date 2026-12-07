@@ -59,7 +59,13 @@ scene: !include scenes.yaml
 # 1. Dashboard 4 tampilan (masing-masing dibuat sebagai dashboard terpisah di HA UI):
 #    - Inverter #1 (IHF6200): `ihf6200/homeassistant/dashboards/shoto_ihf6200_dashboard.yaml`
 #    - Inverter #2 (ILS6300): `ils6300/homeassistant/dashboards/shoto_ils6300_dashboard.yaml`
-# 2. Otomasi & Script notifikasi HP (keduanya aman berjalan bersamaan tanpa bentrok ID):
+# 2. Paket Monitor Energi PZEM (wajib agar sensor & utility_meter muncul; MQTT Discovery bawaan hanya mendaftarkan `Koneksi monitor`):
+#    - Inverter #1 (IHF6200): salin `ihf6200/homeassistant/packages/samoto_energy_ihf6200.yaml` -> `/config/packages/`
+#    - Inverter #2 (ILS6300): salin `ils6300/homeassistant/packages/samoto_energy_ils6300.yaml` -> `/config/packages/`
+#    - Pastikan folder `/config/packages/` sudah dibuat sebelum mengaktifkan baris berikut lalu Restart HA:
+#      homeassistant:
+#        packages: !include_dir_named packages
+# 3. Otomasi & Script notifikasi HP (keduanya aman berjalan bersamaan tanpa bentrok ID):
 #    - Inverter #1 (IHF6200): `ihf6200/homeassistant/automations_shoto_ihf6200.yaml` & `scripts_shoto_ihf6200.yaml`
 #    - Inverter #2 (ILS6300): `ils6300/homeassistant/automations_shoto_ils6300.yaml` & `scripts_shoto_ils6300.yaml`
 #    Aktifkan named include di bawah jika file diletakkan di `/config/` (HAOS) atau `ha_config/` (Docker):
