@@ -90,6 +90,28 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
 **Lulus uji meja** jika perintah `pv` / MQTT membalas selama beberapa siklus dan tegangannya sesuai sumber uji. **Lulus tahap 3 pada instalasi** jika pembacaan PV dari string yang sudah lolos verifikasi sesuai acuan dan MQTT stabil. Jika `shunt_unreadable`, periksa catu 5 V port RS485, Micro-USB (bila `<7 V`), A/B, dan fungsi TX/RX. Jika `shunt_mismatch`, verifikasi setelan meter serta shunt fisik 100 A. Jika `above_design_voc`, hentikan pengukuran pada string dan minta teknisi memeriksa desain serta hasil ukur. GPIO32/33 tetap kosong.
 
+#### Panduan Tes Malam `PZEM-017` (Saat Panel PV `0 V` / `< 7 V DC`)
+
+Pada malam hari (atau saat MCB PV dimatikan), tegangan panel surya turun di bawah `7 V DC` sehingga MCU utama di dalam `PZEM-017` padam total dan akan selalu melaporkan `rx=0/7 detail=timeout`. Karena `PZEM-017` memisahkan catu sisi ukur dan sisi komunikasi dengan isolator internal, tes malam **wajib menyalakan kedua sisi secara bersamaan**:
+
+1. **Siapkan dua sumber 5 V terpisah (keselamatan utama):**
+   - **Catu #1 (Port 4-pin RS485 `5V` & `GND` pada `PZEM-017`):** adaptor `5 V DC (>100 mA)` eksternal untuk menghidupkan rangkaian komunikasi RS485 di sisi luar isolator.
+   - **Catu #2 (Port Micro-USB `5 V` pada bodi `PZEM-017`):** gunakan **power bank 5 V yang terisolasi (*floating*)** atau adaptor USB 5 V terpisah — **jangan** memakai port USB laptop yang terhubung ke *ground* listrik rumah bila shunt/`U+`/`U−` masih menempel ke string PV atap. Jika ragu, **matikan MCB/isolator DC PV terlebih dahulu** sebelum mencolokkan Micro-USB, dan **cabut kembali Micro-USB** setelah tes selesai.
+2. **Pastikan mapping pin UART2 (`v2.1.2`):**
+   - Buka Serial Monitor (`115200 baud`, akhiran *Newline*), cocokkan log boot `[PZEM] pv UART2 RX=19 TX=18 DE=-1`. Jika Anda masih menjalankan firmware lebih lama (`RX=18 TX=19`), ketik **`pvswap`** satu kali dulu.
+3. **Jalankan urutan perintah diagnosa Serial CLI:**
+   - Ketik **`pvburst`** → pastikan **LED `TX`** di `XY-K485` berkedip cepat 25× dan amati apakah **LED `RX`** ikut menyala singkat.
+   - Ketik **`pv`** (lalu **`scan pv`** bila perlu) untuk membaca register shunt `0x0003` dan telemetri DC `0x0004`.
+4. **Arti hasil & tindakan cepat:**
+
+| Gejala saat Tes Malam | Arti | Langkah Perbaikan |
+|---|---|---|
+| `[PZEM] pv addr=0xF8 shunt=100A ... {"voltage_v":0.00,...}` | **Lulus 100%** — wiring ESP32 ↔ `XY-K485` ↔ `PZEM-017` valid! | Cabut Micro-USB; saat matahari terbit (`≥ 7 V`), meter otomatis hidup dan melapor. |
+| `reason=shunt_mismatch` | Komunikasi normal, tetapi register shunt `0x0003` bukan `100 A` (`0x0000`). | Sesuaikan setelan shunt internal `PZEM-017` ke `100 A` agar sesuai dengan shunt fisik `100 A / 75 mV`. |
+| **LED `TX` berkedip, LED `RX` mati (`rx=0/7 timeout`)** | Request terkirim dari ESP32, tetapi `PZEM-017` tidak membalas. | (1) Pastikan **kedua** port aktif (Micro-USB `5 V` **+** `5 V/GND` port 4-pin RS485); (2) **Tukar `A+` ↔ `B−`** di sekrup `XY-K485`; (3) Jika `XY-K485` dicatu `3.3 V`, uji kembalikan `VCC` ke **`5 V`**; (4) Jalankan `scan pv` jika alamat bukan `0xF8`. |
+| **LED `TX` & `RX` berkedip, tapi Serial tetap `rx=0/7`** | `PZEM-017` sudah membalas, sinyal balik tidak terbaca ESP32. | Periksa solderan kabel **`TX XY-K485` → `GPIO19`** (`RX2`) dan common `GND`, serta coba `VCC = 5 V` / `3.3 V`. |
+| **LED `TX` mati total saat `pvburst`** | Pulsa `TX2` ESP32 tidak masuk ke input modul `XY-K485`. | Ketik **`pvswap`**, cek LED `PWR` & solderan `VCC`/`GND`/`GPIO18`/`GPIO19`. |
+
 ### Tahap 4 — Pasang dan uji PZEM-004T untuk PLN
 
 1. Siapkan **PZEM-004T V3.0 100 A dengan CT** (wiring aktual **tanpa BSS138**). Untuk kabel sangat jauh (`>1–2 m`), lihat [opsi dua XY-K485 dan isolator UART](#opsi-pln-dengan-dua-xy-k485) atau gunakan `PZEM-016` (native RS485). Hubungkan referensi `L ↔ +220 V` dan `N ↔ −220 V` pada cabang **PLN masuk/AC IN** (wajib aktif AC 220 V agar MCU PZEM menyala!) serta **`SHUNT/CT ↔ L (PLN)`**. Diagram PLN aktual: [IHF6200](../../ihf6200/docs/diagrams/ihf6200-pzem-004t-pln.svg) · [ILS6300](../../ils6300/docs/diagrams/ils6300-pzem-004t-pln.svg) · [Manual PZEM-004T V3.0](https://arduino.ua/files/PZEM-004T-V3_0-Datasheet-User-Manual.pdf)

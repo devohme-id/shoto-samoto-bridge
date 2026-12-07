@@ -14,7 +14,7 @@
 
 namespace {
 
-constexpr char kSwVersion[] = "2.1.2";
+constexpr char kSwVersion[] = "2.1.3";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -48,6 +48,9 @@ PubSubClient mqtt(wifiClient);
 char onlineTopic[80];
 uint32_t lastMqttAttempt = 0;
 uint32_t lastMqttConnectedMs = 0;
+uint32_t lastWifiAttempt = 0;
+uint32_t wifiBackoffMs = kReconnectMs;
+uint8_t wifiFailCount = 0;
 uint32_t lastWifiLog = 0;
 uint32_t mqttConnections = 0;
 wl_status_t lastWifiStatus = WL_NO_SHIELD;
@@ -671,6 +674,9 @@ bool ensureWifi(uint32_t now) {
             Serial.printf("[WiFi] Connected IP=%s RSSI=%d dBm\n",
                           WiFi.localIP().toString().c_str(), static_cast<int>(WiFi.RSSI()));
             lastMqttAttempt = 0;
+            lastWifiAttempt = 0;
+            wifiBackoffMs = kReconnectMs;
+            wifiFailCount = 0;
         }
         return true;
     }
@@ -684,6 +690,31 @@ bool ensureWifi(uint32_t now) {
         lastWifiLog = now;
         Serial.printf("[WiFi] Waiting for connection status=%d (%s)\n",
                       static_cast<int>(status), wifiStatusText(status));
+    }
+    if (now - lastWifiAttempt >= wifiBackoffMs) {
+        lastWifiAttempt = now;
+        if (wifiFailCount < 255u) ++wifiFailCount;
+        if (wifiFailCount >= 6u) {
+#if ENERGY_ENABLE_OTA
+            otaInitialized = false;
+            otaInProgress = false;
+#endif
+            WiFi.disconnect(true, true);
+            WiFi.mode(WIFI_OFF);
+            delay(100);
+            WiFi.mode(WIFI_STA);
+            WiFi.setAutoReconnect(true);
+            WiFi.setSleep(false);
+            wifiFailCount = 0;
+            Serial.println("[WiFi] Radio STA di-reset, mencoba konek ulang...");
+        } else {
+            WiFi.disconnect(false);
+            Serial.printf("[WiFi] Reconnecting (attempt=%u backoff=%lums)\n",
+                          static_cast<unsigned>(wifiFailCount),
+                          static_cast<unsigned long>(wifiBackoffMs));
+        }
+        WiFi.begin(ENERGY_WIFI_SSID, ENERGY_WIFI_PASSWORD);
+        wifiBackoffMs = (wifiBackoffMs * 2UL < 30000UL) ? (wifiBackoffMs * 2UL) : 30000UL;
     }
     return false;
 }
@@ -1193,6 +1224,7 @@ void setup() {
         WiFi.setAutoReconnect(true);
         WiFi.setSleep(false);
         Serial.println("[WiFi] Connecting");
+        lastWifiAttempt = millis();
         WiFi.begin(ENERGY_WIFI_SSID, ENERGY_WIFI_PASSWORD);
         if (kNetworkConfigured) {
             mqtt.setServer(ENERGY_MQTT_HOST, ENERGY_MQTT_PORT);
