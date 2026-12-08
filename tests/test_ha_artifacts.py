@@ -41,6 +41,7 @@ HA_DISC_TYPE_TO_DOMAIN = {
     "HA_DISC_SWITCH": "switch",
     "HA_DISC_SELECT": "select",
     "HA_DISC_NUMBER": "number",
+    "HA_DISC_TEXT": "text",
 }
 
 
@@ -137,7 +138,12 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
         self.assertIsInstance(exclude, dict)
         globs = exclude.get("entity_globs", [])
         self.assertIsInstance(globs, list)
-        for tx_glob in ("sensor.*_diag_tx61", "sensor.*_diag_tx62", "sensor.*_diag_tx63"):
+        for tx_glob in (
+            "sensor.*_diag_tx61",
+            "sensor.*_diag_tx62",
+            "sensor.*_diag_tx63",
+            "sensor.*_serial_console",
+        ):
             self.assertIn(tx_glob, globs)
 
         # Ensure bank/pack/cell/EEPROM history is NOT excluded.
@@ -203,7 +209,7 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
                                 wrapper.index('#include "config.h"'))
                 self.assertIn('#include "bridge_source.hpp"', wrapper)
                 for name in ("bridge_source.hpp", "config.h", "ha_mqtt_codec.hpp",
-                             "bridge_protocols.hpp", "safety_core.hpp"):
+                             "bridge_protocols.hpp", "safety_core.hpp", "serial_console.hpp"):
                     path = sketch / name
                     self.assertTrue(path.is_file(), path)
                     self.assertFalse(path.is_symlink(), f"{path} must be a real file")
@@ -371,8 +377,8 @@ class TestModelFolderParity(unittest.TestCase):
     meninggalkan inverter lain.
     """
 
-    BRIDGE_FILES = ("bridge_protocols.hpp", "ha_mqtt_codec.hpp", "safety_core.hpp")
-    MONITOR_FILES = ("pzem_protocol.hpp", "energy_settings.hpp")
+    BRIDGE_FILES = ("bridge_protocols.hpp", "ha_mqtt_codec.hpp", "safety_core.hpp", "serial_console.hpp")
+    MONITOR_FILES = ("pzem_protocol.hpp", "energy_settings.hpp", "serial_console.hpp", "energy_console_codec.hpp")
 
     def _pair(self, folder_prefix, name):
         return tuple(REPO_ROOT / site / "firmware" / f"{folder_prefix}_{site}" / name
@@ -524,13 +530,13 @@ class TestShotoLovelaceDashboard(unittest.TestCase):
         self.assertEqual(default_dev_id, "shoto_ihf6200")
 
         entity_re = re.compile(
-            r"\b(?:sensor|binary_sensor|button|switch|select|number)\.[a-z0-9_]+\b"
+            r"\b(?:sensor|binary_sensor|button|switch|select|number|text)\.[a-z0-9_]+\b"
         )
         for dev_id, dash_path, _forbidden_tag in self.SITE_DASHBOARDS:
             with self.subTest(dev_id=dev_id):
                 expected_entities = parse_discovery_entities(dev_id, max_packs=4)
-                # 67 global + 4 * (17 static + 5 temps + 15 cells = 37) = 215
-                self.assertEqual(len(expected_entities), 215)
+                # 72 global (67 + 5 serial console) + 4 * (17 static + 5 temps + 15 cells = 37) = 220
+                self.assertEqual(len(expected_entities), 220)
 
                 dash = load_yaml_file(dash_path)
                 card_types: list[str] = []

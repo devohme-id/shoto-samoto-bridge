@@ -200,3 +200,48 @@ views:
     - type: tile
       entity: sensor.samoto_energy_ihf6200_load_yearly
       name: Tahun ini
+- title: Serial Monitor
+  path: serial-monitor
+  icon: mdi:console
+  type: sections
+  max_columns: 2
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Kontrol Serial Monitor IHF6200
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: binary_sensor.samoto_energy_ihf6200_connectivity
+        name: Koneksi monitor
+      - entity: switch.samoto_energy_ihf6200_sw_maint_unlock
+        name: Maintenance Unlock (Auto-Lock 300s)
+      - entity: sensor.samoto_energy_ihf6200_maint_unlock_rem_s
+        name: Sisa Waktu Unlock (detik)
+      - entity: text.samoto_energy_ihf6200_serial_cmd
+        name: Kirim Perintah CLI
+      - entity: select.samoto_energy_ihf6200_serial_preset
+        name: Preset Perintah Cepat
+      - entity: switch.samoto_energy_ihf6200_serial_stream
+        name: Live Stream Console
+      - entity: button.samoto_energy_ihf6200_serial_clear
+        name: Bersihkan Layar Console
+      - entity: sensor.samoto_energy_ihf6200_serial_console
+        name: Status Console
+  - type: grid
+    column_span: 2
+    cards:
+    - type: heading
+      heading: Layar Terminal Serial Monitor Energi IHF6200
+    - type: markdown
+      content: |
+        {% set eid = 'sensor.samoto_energy_ihf6200_serial_console' %}
+        **Seq:** `#{{ state_attr(eid, 'seq') | int(0) }}` | **Baris:** {{ state_attr(eid, 'lines') | int(0) }} | **Drop:** {{ state_attr(eid, 'dropped') | int(0) }} | **Stream:** {{ 'AKTIF' if state_attr(eid, 'stream') else 'JEDA' }} | **Unlock:** {{ 'TERBUKA (' ~ (state_attr(eid, 'maint_rem_s') | int(0)) ~ 's)' if state_attr(eid, 'maint_unlock') else 'TERKUNCI' }}
+        **Perintah Terakhir:** `{{ state_attr(eid, 'last_cmd') or '-' }}` -> `{{ state_attr(eid, 'last_res') or 'IDLE' }}`
+
+        ```text
+        {{ state_attr(eid, 'log') or '(Menunggu output serial dari ESP32 Monitor Energi...)' }}
+        ```
+
+        *Aman tanpa unlock:* `help`, `status`, `diag`, `pins`, `net`, `mqtt`, `mqtt republish`, `poll`, `autolog`, `grid [addr]`, `pv [addr]`, `scan [grid|pv]`. *Wajib Maintenance Unlock:* `raw`, `pvswap`, `pvburst`, `resetdiag`, `reboot`.

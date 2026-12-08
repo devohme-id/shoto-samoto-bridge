@@ -6,8 +6,8 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `ILS6300`** (`2-Pack 
 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
-| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` (`215` entitas HA pada `v3.4.0`) |
-| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto_energy/ils6300/{status,grid,pv}` |
+| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` (`220` entitas HA pada `v3.5.0`, termasuk Serial Monitor CLI HA) |
+| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto_energy/ils6300/{status,grid,pv,console}` (`8` entitas Discovery + paket energi pada `v2.2.0`) |
 
 Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=ILS6300`, `PollPacks=2` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 
@@ -25,6 +25,6 @@ Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan,
 
 - **Panduan Lengkap:** [GUIDE-ILS6300.md](docs/GUIDE-ILS6300.md)
 - **Dashboard BMS (4 View):** [shoto_ils6300_dashboard.yaml](homeassistant/dashboards/shoto_ils6300_dashboard.yaml)
-- **Dashboard Energi & Paket YAML:** [samoto_energy_ils6300_dashboard.yaml](homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) · [samoto_energy_ils6300.yaml](homeassistant/packages/samoto_energy_ils6300.yaml)
+- **Dashboard Energi & Paket YAML (3 View):** [samoto_energy_ils6300_dashboard.yaml](homeassistant/dashboards/samoto_energy_ils6300_dashboard.yaml) · [samoto_energy_ils6300.yaml](homeassistant/packages/samoto_energy_ils6300.yaml)
 - **Otomasi & Script:** [automations_shoto_ils6300.yaml](homeassistant/automations_shoto_ils6300.yaml) · [scripts_shoto_ils6300.yaml](homeassistant/scripts_shoto_ils6300.yaml)
 - **Screenshot Desktop:** [Langsung](docs/screenshots/samoto-energy-ils6300-langsung.png) · [Energi](docs/screenshots/samoto-energy-ils6300-energi.png)

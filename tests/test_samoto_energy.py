@@ -7,6 +7,20 @@ from test_ha_artifacts import REPO_ROOT, load_yaml_file
 
 class TestSamotoEnergy(unittest.TestCase):
     def test_dashboard_entities_and_sources(self):
+        codec_text = (
+            REPO_ROOT / "ihf6200" / "firmware" / "samoto_energy_monitor_ihf6200" / "energy_console_codec.hpp"
+        ).read_text(encoding="utf-8")
+        edisc_map = {
+            "EDISC_BINARY_SENSOR": "binary_sensor",
+            "EDISC_SENSOR": "sensor",
+            "EDISC_TEXT": "text",
+            "EDISC_SELECT": "select",
+            "EDISC_SWITCH": "switch",
+            "EDISC_BUTTON": "button",
+        }
+        disc_items = re.findall(r'\{\s*(EDISC_[A-Z_]+)\s*,\s*"([a-z0-9_]+)"\s*,', codec_text)
+        self.assertEqual(len(disc_items), 8)
+
         all_ids = set()
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
@@ -17,7 +31,8 @@ class TestSamotoEnergy(unittest.TestCase):
                 dashboard = load_yaml_file(site_ha / "dashboards" / f"{prefix}_dashboard.yaml")
                 sensors = {item["default_entity_id"]: item for item in package["mqtt"]["sensor"]}
                 self.assertEqual(len(sensors), len(package["mqtt"]["sensor"]))
-                supplied = set(sensors) | {f"sensor.{key}" for key in package["utility_meter"]}
+                discovery_supplied = {f"{edisc_map[t]}.{prefix}_{obj}" for t, obj in disc_items}
+                supplied = set(sensors) | {f"sensor.{key}" for key in package["utility_meter"]} | discovery_supplied
                 self.assertFalse(all_ids & supplied)
                 all_ids.update(supplied)
 
@@ -32,6 +47,9 @@ class TestSamotoEnergy(unittest.TestCase):
                             inspect(child)
 
                 inspect(dashboard)
+                dash_text = (site_ha / "dashboards" / f"{prefix}_dashboard.yaml").read_text(encoding="utf-8")
+                for eid in discovery_supplied:
+                    self.assertIn(eid, dash_text, f"{site} energy dashboard missing discovery entity {eid}")
                 for channel in ("grid", "load", "pv"):
                     source = f"sensor.{prefix}_{channel}_energy"
                     self.assertEqual(sensors[source]["state_topic"], f"{topics}/{channel}")

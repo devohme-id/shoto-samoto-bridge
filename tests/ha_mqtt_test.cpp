@@ -618,6 +618,84 @@ int main() {
         assert(p2.find("\"availability_topic\":\"shoto_bridge/ihf6200/status\"") != std::string::npos);
     }
 
-    std::cout << "ALL 4 C++17 HA MQTT codec & safety suites PASS\n";
+    // 5. Bridge Serial Monitor console ring-buffer, JSON bounds, and CLI command security tests
+    {
+        SerialConsoleBuffer cbuf;
+        for (int i = 0; i < 28; ++i) {
+            char line[96];
+            std::snprintf(line, sizeof(line), "[BAT #%02d] \"quote\" & \\slash\\ line=%d\n", i, i);
+            cbuf.append_bytes(line, std::strlen(line), static_cast<uint32_t>((i + 1) * 1000));
+        }
+        assert(cbuf.seq() == 28u);
+        assert(cbuf.is_dirty());
+
+        ConsoleSnapshot snap{};
+        cbuf.set_command_outcome("status", "OK");
+        cbuf.take_snapshot(snap, false, 0u, true);
+        assert(!cbuf.is_dirty());
+        assert(snap.dropped == 8u);
+        assert(snap.line_count == CONSOLE_CAP_LINES);
+
+        char json_buf[HA_MQTT_MAX_PAYLOAD + 64];
+        size_t jlen = build_console_state_json(snap, json_buf, sizeof(json_buf));
+        assert(jlen > 0 && jlen <= CONSOLE_MAX_MQTT_PAYLOAD);
+        assert(jlen <= HA_MQTT_MAX_PAYLOAD);
+        assert(validate_json_object(json_buf, jlen));
+        std::string cj(json_buf, jlen);
+        assert(cj.find("\"last_cmd\":\"status\"") != std::string::npos);
+        assert(cj.find("\"last_res\":\"OK\"") != std::string::npos);
+        assert(cj.find("line=27") != std::string::npos);
+
+        // Safe vs locked Bridge Serial CLI commands via MQTT
+        HaActionCmd cmd{};
+        for (const char* safe_cmd : {"help", "status", "diag", "packs", "rescan", "cells", "celllog", "params", "params all", "params 2"}) {
+            assert(parse_ha_command("serial_cmd", safe_cmd, false, cmd));
+            assert(cmd.type == HA_ACT_SERIAL_CMD);
+            assert(std::strcmp(cmd.text_val, safe_cmd) == 0);
+        }
+        assert(parse_ha_command("serial_preset", "-- pilih --", false, cmd));
+        assert(cmd.type == HA_ACT_SERIAL_PRESET_NOOP);
+        assert(parse_ha_command("serial_stream", "OFF", false, cmd));
+        assert(cmd.type == HA_ACT_SET_SERIAL_STREAM && cmd.bool_val == false);
+        assert(parse_ha_command("serial_clear", "PRESS", false, cmd));
+        assert(cmd.type == HA_ACT_SERIAL_CLEAR);
+
+        for (const char* locked_serial : {"raw", "batraw", "scan"}) {
+            assert(!parse_ha_command("serial_cmd", locked_serial, false, cmd));
+            assert(cmd.type == HA_ACT_DENIED_LOCKED);
+            assert(parse_ha_command("serial_cmd", locked_serial, true, cmd));
+            assert(cmd.type == HA_ACT_SERIAL_CMD);
+        }
+        for (const char* bad_serial : {"", "params 9", "write_eeprom", "reboot"}) {
+            assert(!parse_ha_command("serial_cmd", bad_serial, true, cmd));
+            assert(cmd.type == HA_ACT_INVALID);
+        }
+
+        // Verify Bridge discovery count = 220 (72 global + 4 * 37 per-pack) and serial_cmd text entity
+        assert(ha_discovery_entity_count(4) == 220u);
+        bool saw_serial_console = false;
+        bool saw_serial_cmd = false;
+        char topic[256];
+        char payload[HA_MQTT_MAX_PAYLOAD + 64];
+        for (size_t i = 0; i < ha_discovery_entity_count(4); ++i) {
+            assert(build_ha_discovery_payload(
+                i, 4, "shoto_ihf6200", "PLTS Samoto IHF6200", "shoto_bridge/ihf6200", "3.5.0",
+                topic, sizeof(topic), payload, sizeof(payload)));
+            std::string tstr(topic);
+            std::string pstr(payload);
+            if (tstr == "homeassistant/sensor/shoto_ihf6200/serial_console/config") {
+                saw_serial_console = true;
+                assert(pstr.find("\"json_attributes_topic\":\"shoto_bridge/ihf6200/console\"") != std::string::npos);
+            }
+            if (tstr == "homeassistant/text/shoto_ihf6200/serial_cmd/config") {
+                saw_serial_cmd = true;
+                assert(pstr.find("\"command_topic\":\"shoto_bridge/ihf6200/cmd/serial_cmd\"") != std::string::npos);
+                assert(pstr.find("\"max\":47") != std::string::npos);
+            }
+        }
+        assert(saw_serial_console && saw_serial_cmd);
+    }
+
+    std::cout << "ALL 5 C++17 HA MQTT codec, console & safety suites PASS\n";
     return 0;
 }

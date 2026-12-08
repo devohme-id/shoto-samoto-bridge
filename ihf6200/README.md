@@ -6,8 +6,8 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `IHF6200`** (`3-Pack 
 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
-| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`215` entitas HA pada `v3.4.0`) |
-| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,pv}` |
+| **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`220` entitas HA pada `v3.5.0`, termasuk Serial Monitor CLI HA) |
+| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,pv,console}` (`8` entitas Discovery + paket energi pada `v2.2.0`) |
 
 Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=IHF6200`, `PollPacks=3` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 
@@ -25,7 +25,7 @@ Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan,
 
 - **Panduan Lengkap:** [GUIDE-IHF6200.md](docs/GUIDE-IHF6200.md)
 - **Dashboard BMS (4 View):** [shoto_ihf6200_dashboard.yaml](homeassistant/dashboards/shoto_ihf6200_dashboard.yaml)
-- **Dashboard Energi & Paket YAML:** [samoto_energy_ihf6200_dashboard.yaml](homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) · [samoto_energy_ihf6200.yaml](homeassistant/packages/samoto_energy_ihf6200.yaml)
+- **Dashboard Energi & Paket YAML (3 View):** [samoto_energy_ihf6200_dashboard.yaml](homeassistant/dashboards/samoto_energy_ihf6200_dashboard.yaml) · [samoto_energy_ihf6200.yaml](homeassistant/packages/samoto_energy_ihf6200.yaml)
 - **Otomasi & Script:** [automations_shoto_ihf6200.yaml](homeassistant/automations_shoto_ihf6200.yaml) · [scripts_shoto_ihf6200.yaml](homeassistant/scripts_shoto_ihf6200.yaml)
 - **Screenshot Desktop:** [Langsung](docs/screenshots/samoto-energy-ihf6200-langsung.png) · [Energi](docs/screenshots/samoto-energy-ihf6200-energi.png)
 - **Laporan Lapangan:** [ISSUE_REPORT_2026-11-24.md](docs/reports/ISSUE_REPORT_2026-11-24.md) · [ISSUE_REPORT_2026-11-27.md](docs/reports/ISSUE_REPORT_2026-11-27.md) · [ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md](docs/reports/ISSUE_REPORT_IHF6200_BANK_INHIBIT_NONE.md) · [ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md](docs/reports/ISSUE_REPORT_2026-12-01_TELEMETRY_FLAPPING.md) *(Audit live flapping 3↔1 pack, drop 0 V & fix bridge `v3.2.0`)*

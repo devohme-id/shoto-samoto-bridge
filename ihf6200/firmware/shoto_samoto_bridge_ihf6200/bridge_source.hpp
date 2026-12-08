@@ -38,12 +38,60 @@
 
 #include "safety_core.hpp"
 #include "bridge_protocols.hpp"
+#include "serial_console.hpp"
 #include "ha_mqtt_codec.hpp"
+
+static portMUX_TYPE g_console_mux = portMUX_INITIALIZER_UNLOCKED;
+static SerialConsoleBuffer g_console_buf;
+
+static void append_console_tee(const char* data, size_t len) {
+    if (!data || len == 0u) return;
+    const uint32_t now_ms = millis();
+    portENTER_CRITICAL(&g_console_mux);
+    g_console_buf.append_bytes(data, len, now_ms);
+    portEXIT_CRITICAL(&g_console_mux);
+}
+
+template <typename SerialPortT>
+class ConsoleSerialTee : public Print {
+public:
+    explicit ConsoleSerialTee(SerialPortT& hw) : hw_(hw) {}
+    void begin(unsigned long baud) { hw_.begin(baud); }
+    template <typename... Args>
+    void begin(Args&&... args) { hw_.begin(static_cast<Args&&>(args)...); }
+    void end() { hw_.end(); }
+    void setDebugOutput(bool en) { hw_.setDebugOutput(en); }
+    int available() { return hw_.available(); }
+    int read() { return hw_.read(); }
+    void flush() { hw_.flush(); }
+    operator SerialPortT&() { return hw_; }
+
+    size_t write(uint8_t b) override {
+        const size_t n = hw_.write(b);
+        const char ch = static_cast<char>(b);
+        append_console_tee(&ch, 1u);
+        return n;
+    }
+
+    size_t write(const uint8_t* buf, size_t size) override {
+        const size_t n = hw_.write(buf, size);
+        if (buf && size > 0u) {
+            append_console_tee(reinterpret_cast<const char*>(buf), size);
+        }
+        return n;
+    }
+
+private:
+    SerialPortT& hw_;
+};
+
+static ConsoleSerialTee<decltype(::Serial)> g_console_serial(::Serial);
+#define Serial g_console_serial
 
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.4.0";
+static constexpr const char* SW_VERSION = "3.5.0";
 #ifdef SITE_PROFILE_ILS6300
 static constexpr const char* INVERTER_MODEL = "ILS6300";
 #else
@@ -133,6 +181,24 @@ static bool g_maint_unlock = false;
 static uint32_t g_maint_unlock_ms = 0;
 static uint32_t g_mqtt_reconnects = 0;
 static std::atomic<bool> g_ha_eeprom_dirty{false};
+static std::atomic<bool> g_console_force_pub{false};
+
+static constexpr size_t REMOTE_CLI_QUEUE_CAP = 4u;
+static char g_remote_cli_queue[REMOTE_CLI_QUEUE_CAP][CONSOLE_MAX_CMD_LEN];
+static size_t g_remote_cli_head = 0u;
+static size_t g_remote_cli_tail = 0u;
+static size_t g_remote_cli_count = 0u;
+
+static void queue_remote_cli_cmd(const char* cmd) {
+    if (!cmd || !cmd[0]) return;
+    portENTER_CRITICAL(&g_console_mux);
+    if (g_remote_cli_count < REMOTE_CLI_QUEUE_CAP) {
+        std::snprintf(g_remote_cli_queue[g_remote_cli_tail], CONSOLE_MAX_CMD_LEN, "%s", cmd);
+        g_remote_cli_tail = (g_remote_cli_tail + 1u) % REMOTE_CLI_QUEUE_CAP;
+        g_remote_cli_count++;
+    }
+    portEXIT_CRITICAL(&g_console_mux);
+}
 #endif
 
 static void queue_param_audit_slot(uint8_t slot_1based_or_0_all, bool probe_alt_protos = true) {
@@ -1543,10 +1609,12 @@ static void ha_mqtt_task(void* arg) {
     size_t disc_cursor = 0u;
     uint32_t last_telem_pub_ms = 0u;
     uint32_t last_cells_pub_ms = 0u;
+    uint32_t last_console_pub_ms = 0u;
     uint32_t last_pub_eeprom_ms[MAX_PACKS] = {0u, 0u, 0u, 0u};
     bool force_state_pub = true;
     bool force_cells_pub = true;
     bool force_eeprom_pub = true;
+    bool force_console_pub = true;
 
     for (;;) {
         // Check Maintenance Unlock 5-minute auto-relock even if Wi-Fi/MQTT is down
@@ -1562,6 +1630,7 @@ static void ha_mqtt_task(void* arg) {
         if (auto_relocked) {
             Serial.println("[HA] Maintenance Unlock auto-relocked (timeout)");
             force_state_pub = true;
+            force_console_pub = true;
         }
 
         if (WiFi.status() != WL_CONNECTED) {
@@ -1606,6 +1675,7 @@ static void ha_mqtt_task(void* arg) {
                     force_state_pub = true;
                     force_cells_pub = true;
                     force_eeprom_pub = true;
+                    force_console_pub = true;
                     Serial.printf("[HA MQTT] Connected to %s:%u\n", MQTT_HOST, static_cast<unsigned>(MQTT_PORT));
                 } else {
                     mqtt_backoff_ms = std::min<uint32_t>(mqtt_backoff_ms * 2u, 30000UL);
@@ -1634,7 +1704,19 @@ static void ha_mqtt_task(void* arg) {
 
             HaActionCmd cmd{};
             if (!parse_ha_command(item.suffix, item.payload, maint_unlocked, cmd)) {
-                if (cmd.type == HA_ACT_DENIED_LOCKED) {
+                if (std::strcmp(item.suffix, "serial_cmd") == 0 ||
+                    std::strcmp(item.suffix, "serial_preset") == 0) {
+                    const char* err_code = (cmd.type == HA_ACT_DENIED_LOCKED) ? "DENIED_LOCKED" : "INVALID";
+                    portENTER_CRITICAL(&g_console_mux);
+                    g_console_buf.set_command_outcome(cmd.text_val, err_code);
+                    portEXIT_CRITICAL(&g_console_mux);
+                    if (cmd.type == HA_ACT_DENIED_LOCKED) {
+                        Serial.printf("[HA CLI] DENIED: aktifkan Maintenance Unlock untuk '%s'\n", cmd.text_val);
+                    } else {
+                        Serial.printf("[HA CLI] INVALID: perintah '%s' tidak dikenal\n", cmd.text_val);
+                    }
+                    force_console_pub = true;
+                } else if (cmd.type == HA_ACT_DENIED_LOCKED) {
                     Serial.printf("[HA CMD] DENIED: locked (%s)\n", item.suffix);
                 } else {
                     Serial.printf("[HA CMD] INVALID (%s=%s)\n", item.suffix, item.payload);
@@ -1678,6 +1760,26 @@ static void ha_mqtt_task(void* arg) {
                         xSemaphoreGive(g_snap_mutex);
                     }
                     Serial.printf("[HA CMD] Maintenance Unlock -> %s\n", cmd.bool_val ? "ON" : "OFF");
+                    force_console_pub = true;
+                    break;
+                case HA_ACT_SERIAL_CMD:
+                    Serial.printf("[HA CLI] > %s\n", cmd.text_val);
+                    queue_remote_cli_cmd(cmd.text_val);
+                    break;
+                case HA_ACT_SERIAL_PRESET_NOOP:
+                    break;
+                case HA_ACT_SET_SERIAL_STREAM:
+                    portENTER_CRITICAL(&g_console_mux);
+                    g_console_buf.set_stream_enabled(cmd.bool_val);
+                    portEXIT_CRITICAL(&g_console_mux);
+                    Serial.printf("[HA CLI] Serial Live Stream -> %s\n", cmd.bool_val ? "ON" : "OFF");
+                    force_console_pub = true;
+                    break;
+                case HA_ACT_SERIAL_CLEAR:
+                    portENTER_CRITICAL(&g_console_mux);
+                    g_console_buf.clear();
+                    portEXIT_CRITICAL(&g_console_mux);
+                    force_console_pub = true;
                     break;
                 case HA_ACT_SET_DYN_DISCOVERY:
                     if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
@@ -1924,7 +2026,307 @@ static void ha_mqtt_task(void* arg) {
             }
         }
 
+        if (g_ha_mqtt.connected()) {
+            const bool cli_flush = g_console_force_pub.exchange(false, std::memory_order_acq_rel);
+            bool console_dirty = false;
+            bool stream_on = true;
+            portENTER_CRITICAL(&g_console_mux);
+            console_dirty = g_console_buf.is_dirty();
+            stream_on = g_console_buf.is_stream_enabled();
+            portEXIT_CRITICAL(&g_console_mux);
+
+            const bool due_console = force_console_pub || cli_flush ||
+                (stream_on && console_dirty && (last_console_pub_ms == 0u || (now_ms - last_console_pub_ms) >= 1000UL));
+            if (due_console) {
+                bool c_maint_unl = false;
+                uint32_t c_maint_ms = 0u;
+                uint32_t c_now_ms = now_ms;
+                if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+                    c_maint_unl = g_maint_unlock;
+                    c_maint_ms = g_maint_unlock_ms;
+                    c_now_ms = millis();
+                    xSemaphoreGive(g_snap_mutex);
+                }
+                uint32_t c_rem_s = 0u;
+                if (c_maint_unl) {
+                    uint32_t elapsed = age_since_ms(c_now_ms, c_maint_ms);
+                    if (c_maint_ms == 0u) elapsed = c_now_ms;
+                    if (elapsed < HA_MAINT_UNLOCK_TIMEOUT_MS) {
+                        c_rem_s = (HA_MAINT_UNLOCK_TIMEOUT_MS - elapsed + 999UL) / 1000UL;
+                    }
+                }
+                static ConsoleSnapshot console_snap{};
+                portENTER_CRITICAL(&g_console_mux);
+                g_console_buf.take_snapshot(console_snap, c_maint_unl, c_rem_s, true);
+                portEXIT_CRITICAL(&g_console_mux);
+
+                if (build_console_state_json(console_snap, payload_buf, sizeof(payload_buf)) > 0u) {
+                    std::snprintf(topic_buf, sizeof(topic_buf), "%s/console", MQTT_TOPIC_PREFIX);
+                    if (g_ha_mqtt.publish(topic_buf, payload_buf, false)) {
+                        last_console_pub_ms = now_ms;
+                        force_console_pub = false;
+                    } else {
+                        force_console_pub = true;
+                    }
+                }
+            }
+        }
+
         vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+#endif
+
+static void execute_cli_command(const char* cmd_buf, bool from_ha) {
+    if (!cmd_buf || !cmd_buf[0]) return;
+    BankExt snap{};
+    PackState ps_snap[MAX_PACKS]{};
+    bool online_snap[MAX_PACKS]{};
+    uint8_t miss_snap[MAX_PACKS]{};
+    bool dyn_disc_snap = g_dynamic_discovery;
+    bool bridge_active_snap = g_bridge_active;
+    struct DiagSnap {
+        uint32_t inhibit_count;
+        uint32_t dv_retry_ok;
+        uint32_t dv_retry_fail;
+        uint32_t prot_retry_ok;
+        uint32_t prot_retry_fail;
+        InhibitReason last_inhibit_reason;
+        uint32_t last_inhibit_ms;
+        float last_inhibit_dv;
+        uint32_t last_inhibit_age_ms;
+        float peak_dv;
+        uint32_t peak_age_ms;
+        uint32_t inv_60;
+        uint32_t inv_61;
+        uint32_t inv_62;
+        uint32_t inv_63;
+        uint32_t inv_other;
+        uint32_t inv_mtx_miss;
+        char tx61[144];
+        char tx62[40];
+        char tx63[48];
+        uint32_t tx61_ms;
+        uint32_t tx62_ms;
+        uint32_t tx63_ms;
+    };
+    DiagSnap dsnap = {};
+    uint32_t now_cli = 0u;
+    if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        snap = g_bank;
+        dyn_disc_snap = g_dynamic_discovery;
+        bridge_active_snap = g_bridge_active;
+        for (uint8_t i = 0; i < MAX_PACKS; ++i) {
+            ps_snap[i] = g_packs[i];
+            online_snap[i] = g_pack_online[i];
+            miss_snap[i] = g_pack_miss[i];
+        }
+        dsnap.inhibit_count = g_inhibit_count;
+        dsnap.dv_retry_ok = g_delta_v_retry_ok;
+        dsnap.dv_retry_fail = g_delta_v_retry_fail;
+        dsnap.prot_retry_ok = g_prot_retry_ok;
+        dsnap.prot_retry_fail = g_prot_retry_fail;
+        dsnap.last_inhibit_reason = g_last_inhibit_reason;
+        dsnap.last_inhibit_ms = g_last_inhibit_ms;
+        dsnap.last_inhibit_dv = g_last_inhibit_dv;
+        dsnap.last_inhibit_age_ms = g_last_inhibit_age_ms;
+        dsnap.peak_dv = g_peak_delta_v;
+        dsnap.peak_age_ms = g_peak_age_ms;
+        dsnap.inv_60 = g_inv_60_cnt;
+        dsnap.inv_61 = g_inv_61_cnt;
+        dsnap.inv_62 = g_inv_62_cnt;
+        dsnap.inv_63 = g_inv_63_cnt;
+        dsnap.inv_other = g_inv_other_cnt;
+        dsnap.inv_mtx_miss = g_inv_mutex_miss.load(std::memory_order_relaxed);
+        std::memcpy(dsnap.tx61, g_inv_last_tx_61, sizeof(dsnap.tx61));
+        std::memcpy(dsnap.tx62, g_inv_last_tx_62, sizeof(dsnap.tx62));
+        std::memcpy(dsnap.tx63, g_inv_last_tx_63, sizeof(dsnap.tx63));
+        dsnap.tx61_ms = g_inv_last_61_ms;
+        dsnap.tx62_ms = g_inv_last_62_ms;
+        dsnap.tx63_ms = g_inv_last_63_ms;
+        now_cli = millis();
+        xSemaphoreGive(g_snap_mutex);
+    }
+
+    const char* outcome = "OK";
+    if (std::strcmp(cmd_buf, "status") == 0) {
+        Serial.printf("Proto=%s | Bridge=%s | PolicyApproved=%s | DynDiscovery=%s | Packs=%u/%u | BankValid=%s\n",
+                      proto_name(g_active_proto),
+                      bridge_active_snap ? "ACTIVE" : "MONITOR_ONLY",
+                      POLICY_USER_APPROVED ? "YES" : "NO",
+                      dyn_disc_snap ? "ON" : "FIXED",
+                      snap.pack_count, static_cast<unsigned>(POLL_PACKS),
+                      snap.core.valid ? "YES" : "INHIBIT");
+        Serial.printf("Bank: V=%.2fV I=%.2fA SOC=%.1f%% (rawSOC=%.1f%%) SOH=%.1f%% CVL=%.2fV DVL=%.2fV CCL=%.1fA DCL=%.1fA | ok=%lu err=%lu minC=%umV maxC=%umV\n",
+                      snap.bus_v,
+                      snap.core.valid ? snap.core.bus_a : snap.raw_bus_a,
+                      snap.core.valid ? snap.core.soc : snap.raw_soc,
+                      snap.raw_soc, snap.soh,
+                      snap.core.cvl, snap.core.dvl, snap.core.ccl, snap.core.dcl,
+                      static_cast<unsigned long>(g_bat_poll_ok.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)),
+                      snap.min_cell_mv, snap.max_cell_mv);
+        Serial.printf("Diag: inhibit=%lu (last=%s dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums | INV 60=%lu 61=%lu 62=%lu 63=%lu oth=%lu mtxMiss=%lu\n",
+                      static_cast<unsigned long>(dsnap.inhibit_count),
+                      inhibit_reason_name(dsnap.last_inhibit_reason),
+                      dsnap.last_inhibit_dv,
+                      static_cast<unsigned long>(dsnap.last_inhibit_age_ms),
+                      static_cast<unsigned long>(dsnap.prot_retry_ok),
+                      static_cast<unsigned long>(dsnap.prot_retry_fail),
+                      static_cast<unsigned long>(dsnap.dv_retry_ok),
+                      static_cast<unsigned long>(dsnap.dv_retry_fail),
+                      dsnap.peak_dv,
+                      static_cast<unsigned long>(dsnap.peak_age_ms),
+                      static_cast<unsigned long>(dsnap.inv_60),
+                      static_cast<unsigned long>(dsnap.inv_61),
+                      static_cast<unsigned long>(dsnap.inv_62),
+                      static_cast<unsigned long>(dsnap.inv_63),
+                      static_cast<unsigned long>(dsnap.inv_other),
+                      static_cast<unsigned long>(dsnap.inv_mtx_miss));
+        for (int i = 0; i < POLL_PACKS; ++i) {
+            const PackState& ps = ps_snap[i];
+            if (online_snap[i]) {
+                Serial.printf("  Pack#%d (addr=%u) [ONLINE]: age=%lums V=%.2fV I=%.2fA SOC=%.1f%% prot=%#06x fault=%#04x\n",
+                              i + 1, g_pack_addrs[i], static_cast<unsigned long>(age_since_ms(now_cli, ps.core.sampled_ms)),
+                              ps.core.bus_v, ps.core.bus_a, ps.core.soc,
+                              ps.ext.prot_flags, ps.ext.fault_flags);
+            } else {
+                Serial.printf("  Pack#%d (addr=%u) [OFFLINE]\n", i + 1, g_pack_addrs[i]);
+            }
+        }
+    } else if (std::strcmp(cmd_buf, "diag") == 0) {
+        const char* inv_mode = (dsnap.inv_63 > 0u && dsnap.inv_62 > 0u)
+            ? "PYL_FULL (63H+61H+62H)"
+            : ((dsnap.inv_61 > 0u && dsnap.inv_63 == 0u) ? "SCAN_61H_ONLY (USE/LIA)" : "IDLE/OTHER");
+        Serial.printf("[DIAG BANK] valid=%s packs=%u/%u inhibit=%lu (last=%s @-%lums dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums bat_ok=%lu bat_err=%lu retryOk=%lu\n",
+                      snap.core.valid ? "YES" : "INHIBIT",
+                      snap.pack_count, static_cast<unsigned>(POLL_PACKS),
+                      static_cast<unsigned long>(dsnap.inhibit_count),
+                      inhibit_reason_name(dsnap.last_inhibit_reason),
+                      static_cast<unsigned long>(age_since_ms(now_cli, dsnap.last_inhibit_ms)),
+                      dsnap.last_inhibit_dv,
+                      static_cast<unsigned long>(dsnap.last_inhibit_age_ms),
+                      static_cast<unsigned long>(dsnap.prot_retry_ok),
+                      static_cast<unsigned long>(dsnap.prot_retry_fail),
+                      static_cast<unsigned long>(dsnap.dv_retry_ok),
+                      static_cast<unsigned long>(dsnap.dv_retry_fail),
+                      dsnap.peak_dv,
+                      static_cast<unsigned long>(dsnap.peak_age_ms),
+                      static_cast<unsigned long>(g_bat_poll_ok.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long>(g_bat_retry_ok.load(std::memory_order_relaxed)));
+        Serial.printf("[DIAG INV] mode=%s rx=%lu tx=%lu | 60H=%lu 61H=%lu 62H=%lu 63H=%lu other=%lu mtxMiss=%lu\n",
+                      inv_mode,
+                      static_cast<unsigned long>(g_inv_req_count.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long>(g_inv_resp_count.load(std::memory_order_relaxed)),
+                      static_cast<unsigned long>(dsnap.inv_60),
+                      static_cast<unsigned long>(dsnap.inv_61),
+                      static_cast<unsigned long>(dsnap.inv_62),
+                      static_cast<unsigned long>(dsnap.inv_63),
+                      static_cast<unsigned long>(dsnap.inv_other),
+                      static_cast<unsigned long>(dsnap.inv_mtx_miss));
+        Serial.printf("[DIAG TX63] age=%lums %s\n",
+                      static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx63_ms)),
+                      dsnap.tx63[0] ? dsnap.tx63 : "<none>");
+        Serial.printf("[DIAG TX62] age=%lums %s\n",
+                      static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx62_ms)),
+                      dsnap.tx62[0] ? dsnap.tx62 : "<none>");
+        Serial.printf("[DIAG TX61] age=%lums %s\n",
+                      static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx61_ms)),
+                      dsnap.tx61[0] ? dsnap.tx61 : "<none>");
+    } else if (std::strcmp(cmd_buf, "packs") == 0) {
+        Serial.printf("DynDiscovery=%s | ActivePacks=%u/%u | BankValid=%s | Cap=%.0fAh CCL=%.1fA DCL=%.1fA\n",
+                      dyn_disc_snap ? "ON" : "FIXED",
+                      snap.pack_count, static_cast<unsigned>(POLL_PACKS),
+                      snap.core.valid ? "YES" : "INHIBIT",
+                      snap.core.capacity_ah, snap.core.ccl, snap.core.dcl);
+        for (int i = 0; i < POLL_PACKS; ++i) {
+            const PackState& ps = ps_snap[i];
+            if (online_snap[i]) {
+                Serial.printf("  Slot#%d (addr=%u): ONLINE  V=%.2fV I=%.2fA SOC=%.1f%% miss=%u age=%lums\n",
+                              i + 1, g_pack_addrs[i], ps.core.bus_v, ps.core.bus_a, ps.core.soc,
+                              miss_snap[i], static_cast<unsigned long>(age_since_ms(now_cli, ps.core.sampled_ms)));
+            } else {
+                Serial.printf("  Slot#%d (addr=%u): OFFLINE\n", i + 1, g_pack_addrs[i]);
+            }
+        }
+    } else if (std::strcmp(cmd_buf, "rescan") == 0) {
+        g_force_rescan_packs = true;
+        Serial.printf("Memicu rescan seluruh slot Pack #1..#%u (addr 1..%u)...\n",
+                      static_cast<unsigned>(POLL_PACKS), static_cast<unsigned>(POLL_PACKS));
+    } else if (std::strcmp(cmd_buf, "cells") == 0) {
+        bool printed = false;
+        for (int i = 0; i < POLL_PACKS; ++i) {
+            if (online_snap[i] && ps_snap[i].ext.cell_count > 0) {
+                print_pack_cells(static_cast<uint8_t>(i), ps_snap[i]);
+                printed = true;
+            }
+        }
+        if (!printed) {
+            Serial.println("[CELLS] Belum ada pack online / data sel.");
+        }
+    } else if (std::strcmp(cmd_buf, "celllog") == 0) {
+        bool next_cl = !g_auto_cell_log.load(std::memory_order_relaxed);
+        g_auto_cell_log.store(next_cl, std::memory_order_relaxed);
+        Serial.printf("Auto per-cell logging: %s\n", next_cl ? "ON" : "OFF");
+    } else if (std::strcmp(cmd_buf, "raw") == 0) {
+        g_raw_log = !g_raw_log;
+        Serial.printf("Raw Inverter frame logging: %s\n", g_raw_log ? "ON" : "OFF");
+    } else if (std::strcmp(cmd_buf, "batraw") == 0) {
+        g_bat_raw_log = !g_bat_raw_log;
+        Serial.printf("Raw Battery RS485 frame logging: %s\n", g_bat_raw_log ? "ON" : "OFF");
+    } else if (std::strcmp(cmd_buf, "scan") == 0) {
+        if (from_ha && (g_tbd_locked_no_wake || g_active_proto == PROTO_TBD_BINARY)) {
+            Serial.println("[HA CLI] DENIED: scan diblokir saat PROTO_TBD_BINARY terkunci (anti-0xAA).");
+            outcome = "DENIED_NO_AA";
+        } else {
+            g_tbd_locked_no_wake = false;
+            g_tbd_locked_hdr = 0u;
+            g_active_proto = PROTO_AUTO;
+            Serial.println("Memicu ulang auto-detect protokol Shoto...");
+        }
+    } else if (std::strcmp(cmd_buf, "params") == 0) {
+        queue_param_audit_first_online();
+        Serial.println("[PARAM] Audit parameter read-only Shoto (pack online pertama) dijadwalkan pada siklus Core 0 berikutnya...");
+    } else if (std::strcmp(cmd_buf, "params all") == 0) {
+        queue_param_audit_slot(0u);
+        Serial.println("[PARAM] Audit parameter read-only Shoto (semua pack online, 1 pack/siklus) dijadwalkan...");
+    } else if (std::strncmp(cmd_buf, "params ", 7) == 0 &&
+               cmd_buf[7] >= '1' && cmd_buf[7] <= '4' && cmd_buf[8] == '\0') {
+        uint8_t slot_1based = static_cast<uint8_t>(cmd_buf[7] - '0');
+        queue_param_audit_slot(slot_1based);
+        Serial.printf("[PARAM] Audit parameter read-only Shoto Pack#%u dijadwalkan pada siklus Core 0 berikutnya...\n",
+                      static_cast<unsigned>(slot_1based));
+    } else {
+        Serial.println("Perintah: status | diag | packs | rescan | cells | celllog | raw | batraw | scan | params [1..4|all] | help");
+        if (std::strcmp(cmd_buf, "help") != 0) outcome = "INVALID";
+    }
+
+    if (from_ha) {
+        portENTER_CRITICAL(&g_console_mux);
+        g_console_buf.set_command_outcome(cmd_buf, outcome);
+        portEXIT_CRITICAL(&g_console_mux);
+#if ENABLE_HA_MQTT
+        g_console_force_pub.store(true, std::memory_order_release);
+#endif
+    }
+}
+
+#if ENABLE_HA_MQTT
+static void drain_remote_cli_commands() {
+    for (;;) {
+        char cmd_local[CONSOLE_MAX_CMD_LEN];
+        bool has_cmd = false;
+        portENTER_CRITICAL(&g_console_mux);
+        if (g_remote_cli_count > 0u) {
+            std::memcpy(cmd_local, g_remote_cli_queue[g_remote_cli_head], sizeof(cmd_local));
+            g_remote_cli_head = (g_remote_cli_head + 1u) % REMOTE_CLI_QUEUE_CAP;
+            g_remote_cli_count--;
+            has_cmd = true;
+        }
+        portEXIT_CRITICAL(&g_console_mux);
+        if (!has_cmd) break;
+        execute_cli_command(cmd_local, true);
     }
 }
 #endif
@@ -1938,222 +2340,7 @@ static void handle_serial_cli() {
             if (pos == 0) continue;
             cmd_buf[pos] = '\0';
             pos = 0;
-
-            BankExt snap{};
-            PackState ps_snap[MAX_PACKS]{};
-            bool online_snap[MAX_PACKS]{};
-            uint8_t miss_snap[MAX_PACKS]{};
-            bool dyn_disc_snap = g_dynamic_discovery;
-            bool bridge_active_snap = g_bridge_active;
-            struct DiagSnap {
-                uint32_t inhibit_count;
-                uint32_t dv_retry_ok;
-                uint32_t dv_retry_fail;
-                uint32_t prot_retry_ok;
-                uint32_t prot_retry_fail;
-                InhibitReason last_inhibit_reason;
-                uint32_t last_inhibit_ms;
-                float last_inhibit_dv;
-                uint32_t last_inhibit_age_ms;
-                float peak_dv;
-                uint32_t peak_age_ms;
-                uint32_t inv_60;
-                uint32_t inv_61;
-                uint32_t inv_62;
-                uint32_t inv_63;
-                uint32_t inv_other;
-                uint32_t inv_mtx_miss;
-                char tx61[144];
-                char tx62[40];
-                char tx63[48];
-                uint32_t tx61_ms;
-                uint32_t tx62_ms;
-                uint32_t tx63_ms;
-            };
-            DiagSnap dsnap = {};
-            uint32_t now_cli = 0u;
-            if (xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-                snap = g_bank;
-                dyn_disc_snap = g_dynamic_discovery;
-                bridge_active_snap = g_bridge_active;
-                for (uint8_t i = 0; i < MAX_PACKS; ++i) {
-                    ps_snap[i] = g_packs[i];
-                    online_snap[i] = g_pack_online[i];
-                    miss_snap[i] = g_pack_miss[i];
-                }
-                dsnap.inhibit_count = g_inhibit_count;
-                dsnap.dv_retry_ok = g_delta_v_retry_ok;
-                dsnap.dv_retry_fail = g_delta_v_retry_fail;
-                dsnap.prot_retry_ok = g_prot_retry_ok;
-                dsnap.prot_retry_fail = g_prot_retry_fail;
-                dsnap.last_inhibit_reason = g_last_inhibit_reason;
-                dsnap.last_inhibit_ms = g_last_inhibit_ms;
-                dsnap.last_inhibit_dv = g_last_inhibit_dv;
-                dsnap.last_inhibit_age_ms = g_last_inhibit_age_ms;
-                dsnap.peak_dv = g_peak_delta_v;
-                dsnap.peak_age_ms = g_peak_age_ms;
-                dsnap.inv_60 = g_inv_60_cnt;
-                dsnap.inv_61 = g_inv_61_cnt;
-                dsnap.inv_62 = g_inv_62_cnt;
-                dsnap.inv_63 = g_inv_63_cnt;
-                dsnap.inv_other = g_inv_other_cnt;
-                dsnap.inv_mtx_miss = g_inv_mutex_miss.load(std::memory_order_relaxed);
-                std::memcpy(dsnap.tx61, g_inv_last_tx_61, sizeof(dsnap.tx61));
-                std::memcpy(dsnap.tx62, g_inv_last_tx_62, sizeof(dsnap.tx62));
-                std::memcpy(dsnap.tx63, g_inv_last_tx_63, sizeof(dsnap.tx63));
-                dsnap.tx61_ms = g_inv_last_61_ms;
-                dsnap.tx62_ms = g_inv_last_62_ms;
-                dsnap.tx63_ms = g_inv_last_63_ms;
-                now_cli = millis();
-                xSemaphoreGive(g_snap_mutex);
-            }
-
-            if (std::strcmp(cmd_buf, "status") == 0) {
-                Serial.printf("Proto=%s | Bridge=%s | PolicyApproved=%s | DynDiscovery=%s | Packs=%u/%u | BankValid=%s\n",
-                              proto_name(g_active_proto),
-                              bridge_active_snap ? "ACTIVE" : "MONITOR_ONLY",
-                              POLICY_USER_APPROVED ? "YES" : "NO",
-                              dyn_disc_snap ? "ON" : "FIXED",
-                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
-                              snap.core.valid ? "YES" : "INHIBIT");
-                Serial.printf("Bank: V=%.2fV I=%.2fA SOC=%.1f%% (rawSOC=%.1f%%) SOH=%.1f%% CVL=%.2fV DVL=%.2fV CCL=%.1fA DCL=%.1fA | ok=%lu err=%lu minC=%umV maxC=%umV\n",
-                              snap.bus_v,
-                              snap.core.valid ? snap.core.bus_a : snap.raw_bus_a,
-                              snap.core.valid ? snap.core.soc : snap.raw_soc,
-                              snap.raw_soc, snap.soh,
-                              snap.core.cvl, snap.core.dvl, snap.core.ccl, snap.core.dcl,
-                              static_cast<unsigned long>(g_bat_poll_ok.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)),
-                              snap.min_cell_mv, snap.max_cell_mv);
-                Serial.printf("Diag: inhibit=%lu (last=%s dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums | INV 60=%lu 61=%lu 62=%lu 63=%lu oth=%lu mtxMiss=%lu\n",
-                              static_cast<unsigned long>(dsnap.inhibit_count),
-                              inhibit_reason_name(dsnap.last_inhibit_reason),
-                              dsnap.last_inhibit_dv,
-                              static_cast<unsigned long>(dsnap.last_inhibit_age_ms),
-                              static_cast<unsigned long>(dsnap.prot_retry_ok),
-                              static_cast<unsigned long>(dsnap.prot_retry_fail),
-                              static_cast<unsigned long>(dsnap.dv_retry_ok),
-                              static_cast<unsigned long>(dsnap.dv_retry_fail),
-                              dsnap.peak_dv,
-                              static_cast<unsigned long>(dsnap.peak_age_ms),
-                              static_cast<unsigned long>(dsnap.inv_60),
-                              static_cast<unsigned long>(dsnap.inv_61),
-                              static_cast<unsigned long>(dsnap.inv_62),
-                              static_cast<unsigned long>(dsnap.inv_63),
-                              static_cast<unsigned long>(dsnap.inv_other),
-                              static_cast<unsigned long>(dsnap.inv_mtx_miss));
-                for (int i = 0; i < POLL_PACKS; ++i) {
-                    const PackState& ps = ps_snap[i];
-                    if (online_snap[i]) {
-                        Serial.printf("  Pack#%d (addr=%u) [ONLINE]: age=%lums V=%.2fV I=%.2fA SOC=%.1f%% prot=%#06x fault=%#04x\n",
-                                      i + 1, g_pack_addrs[i], static_cast<unsigned long>(age_since_ms(now_cli, ps.core.sampled_ms)),
-                                      ps.core.bus_v, ps.core.bus_a, ps.core.soc,
-                                      ps.ext.prot_flags, ps.ext.fault_flags);
-                    } else {
-                        Serial.printf("  Pack#%d (addr=%u) [OFFLINE]\n", i + 1, g_pack_addrs[i]);
-                    }
-                }
-            } else if (std::strcmp(cmd_buf, "diag") == 0) {
-                const char* inv_mode = (dsnap.inv_63 > 0u && dsnap.inv_62 > 0u)
-                    ? "PYL_FULL (63H+61H+62H)"
-                    : ((dsnap.inv_61 > 0u && dsnap.inv_63 == 0u) ? "SCAN_61H_ONLY (USE/LIA)" : "IDLE/OTHER");
-                Serial.printf("[DIAG BANK] valid=%s packs=%u/%u inhibit=%lu (last=%s @-%lums dV=%.2fV age=%lums) protRetry=%lu/%lu dvRetry=%lu/%lu peakDV=%.2fV peakAge=%lums bat_ok=%lu bat_err=%lu retryOk=%lu\n",
-                              snap.core.valid ? "YES" : "INHIBIT",
-                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
-                              static_cast<unsigned long>(dsnap.inhibit_count),
-                              inhibit_reason_name(dsnap.last_inhibit_reason),
-                              static_cast<unsigned long>(age_since_ms(now_cli, dsnap.last_inhibit_ms)),
-                              dsnap.last_inhibit_dv,
-                              static_cast<unsigned long>(dsnap.last_inhibit_age_ms),
-                              static_cast<unsigned long>(dsnap.prot_retry_ok),
-                              static_cast<unsigned long>(dsnap.prot_retry_fail),
-                              static_cast<unsigned long>(dsnap.dv_retry_ok),
-                              static_cast<unsigned long>(dsnap.dv_retry_fail),
-                              dsnap.peak_dv,
-                              static_cast<unsigned long>(dsnap.peak_age_ms),
-                              static_cast<unsigned long>(g_bat_poll_ok.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(g_bat_poll_fail.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(g_bat_retry_ok.load(std::memory_order_relaxed)));
-                Serial.printf("[DIAG INV] mode=%s rx=%lu tx=%lu | 60H=%lu 61H=%lu 62H=%lu 63H=%lu other=%lu mtxMiss=%lu\n",
-                              inv_mode,
-                              static_cast<unsigned long>(g_inv_req_count.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(g_inv_resp_count.load(std::memory_order_relaxed)),
-                              static_cast<unsigned long>(dsnap.inv_60),
-                              static_cast<unsigned long>(dsnap.inv_61),
-                              static_cast<unsigned long>(dsnap.inv_62),
-                              static_cast<unsigned long>(dsnap.inv_63),
-                              static_cast<unsigned long>(dsnap.inv_other),
-                              static_cast<unsigned long>(dsnap.inv_mtx_miss));
-                Serial.printf("[DIAG TX63] age=%lums %s\n",
-                              static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx63_ms)),
-                              dsnap.tx63[0] ? dsnap.tx63 : "<none>");
-                Serial.printf("[DIAG TX62] age=%lums %s\n",
-                              static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx62_ms)),
-                              dsnap.tx62[0] ? dsnap.tx62 : "<none>");
-                Serial.printf("[DIAG TX61] age=%lums %s\n",
-                              static_cast<unsigned long>(age_since_ms(now_cli, dsnap.tx61_ms)),
-                              dsnap.tx61[0] ? dsnap.tx61 : "<none>");
-            } else if (std::strcmp(cmd_buf, "packs") == 0) {
-                Serial.printf("DynDiscovery=%s | ActivePacks=%u/%u | BankValid=%s | Cap=%.0fAh CCL=%.1fA DCL=%.1fA\n",
-                              dyn_disc_snap ? "ON" : "FIXED",
-                              snap.pack_count, static_cast<unsigned>(POLL_PACKS),
-                              snap.core.valid ? "YES" : "INHIBIT",
-                              snap.core.capacity_ah, snap.core.ccl, snap.core.dcl);
-                for (int i = 0; i < POLL_PACKS; ++i) {
-                    const PackState& ps = ps_snap[i];
-                    if (online_snap[i]) {
-                        Serial.printf("  Slot#%d (addr=%u): ONLINE  V=%.2fV I=%.2fA SOC=%.1f%% miss=%u age=%lums\n",
-                                      i + 1, g_pack_addrs[i], ps.core.bus_v, ps.core.bus_a, ps.core.soc,
-                                      miss_snap[i], static_cast<unsigned long>(age_since_ms(now_cli, ps.core.sampled_ms)));
-                    } else {
-                        Serial.printf("  Slot#%d (addr=%u): OFFLINE\n", i + 1, g_pack_addrs[i]);
-                    }
-                }
-            } else if (std::strcmp(cmd_buf, "rescan") == 0) {
-                g_force_rescan_packs = true;
-                Serial.printf("Memicu rescan seluruh slot Pack #1..#%u (addr 1..%u)...\n",
-                              static_cast<unsigned>(POLL_PACKS), static_cast<unsigned>(POLL_PACKS));
-            } else if (std::strcmp(cmd_buf, "cells") == 0) {
-                bool printed = false;
-                for (int i = 0; i < POLL_PACKS; ++i) {
-                    if (online_snap[i] && ps_snap[i].ext.cell_count > 0) {
-                        print_pack_cells(static_cast<uint8_t>(i), ps_snap[i]);
-                        printed = true;
-                    }
-                }
-                if (!printed) {
-                    Serial.println("[CELLS] Belum ada pack online / data sel.");
-                }
-            } else if (std::strcmp(cmd_buf, "celllog") == 0) {
-                bool next_cl = !g_auto_cell_log.load(std::memory_order_relaxed);
-                g_auto_cell_log.store(next_cl, std::memory_order_relaxed);
-                Serial.printf("Auto per-cell logging: %s\n", next_cl ? "ON" : "OFF");
-            } else if (std::strcmp(cmd_buf, "raw") == 0) {
-                g_raw_log = !g_raw_log;
-                Serial.printf("Raw Inverter frame logging: %s\n", g_raw_log ? "ON" : "OFF");
-            } else if (std::strcmp(cmd_buf, "batraw") == 0) {
-                g_bat_raw_log = !g_bat_raw_log;
-                Serial.printf("Raw Battery RS485 frame logging: %s\n", g_bat_raw_log ? "ON" : "OFF");
-            } else if (std::strcmp(cmd_buf, "scan") == 0) {
-                g_tbd_locked_no_wake = false;
-                g_tbd_locked_hdr = 0u;
-                g_active_proto = PROTO_AUTO;
-                Serial.println("Memicu ulang auto-detect protokol Shoto...");
-            } else if (std::strcmp(cmd_buf, "params") == 0) {
-                queue_param_audit_first_online();
-                Serial.println("[PARAM] Audit parameter read-only Shoto (pack online pertama) dijadwalkan pada siklus Core 0 berikutnya...");
-            } else if (std::strcmp(cmd_buf, "params all") == 0) {
-                queue_param_audit_slot(0u);
-                Serial.println("[PARAM] Audit parameter read-only Shoto (semua pack online, 1 pack/siklus) dijadwalkan...");
-            } else if (std::strncmp(cmd_buf, "params ", 7) == 0 &&
-                       cmd_buf[7] >= '1' && cmd_buf[7] <= '4' && cmd_buf[8] == '\0') {
-                uint8_t slot_1based = static_cast<uint8_t>(cmd_buf[7] - '0');
-                queue_param_audit_slot(slot_1based);
-                Serial.printf("[PARAM] Audit parameter read-only Shoto Pack#%u dijadwalkan pada siklus Core 0 berikutnya...\n",
-                              static_cast<unsigned>(slot_1based));
-            } else {
-                Serial.println("Perintah: status | diag | packs | rescan | cells | celllog | raw | batraw | scan | params [1..4|all] | help");
-            }
+            execute_cli_command(cmd_buf, false);
         } else if (pos < sizeof(cmd_buf) - 1) {
             cmd_buf[pos++] = c;
         }
@@ -2211,5 +2398,8 @@ void setup() {
 
 void loop() {
     handle_serial_cli();
+#if ENABLE_HA_MQTT
+    drain_remote_cli_commands();
+#endif
     delay(25);
 }

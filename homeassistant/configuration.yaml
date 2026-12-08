@@ -46,6 +46,7 @@ recorder:
       - sensor.*_diag_tx61
       - sensor.*_diag_tx62
       - sensor.*_diag_tx63
+      - sensor.*_serial_console
 
 # =============================================================================
 # File Otomasi, Script & Dashboard Shoto BMS (Multi-Inverter: IHF6200 + ILS6300)

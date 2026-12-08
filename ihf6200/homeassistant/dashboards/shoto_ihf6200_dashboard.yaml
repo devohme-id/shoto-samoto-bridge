@@ -1011,3 +1011,33 @@ views:
             name: Uptime
           - entity: sensor.shoto_ihf6200_sys_ip
             name: Alamat IP ESP32
+
+      - type: vertical-stack
+        cards:
+          - type: entities
+            title: Serial Monitor Live (CLI & Stream)
+            show_header_toggle: false
+            entities:
+              - entity: text.shoto_ihf6200_serial_cmd
+                name: Kirim Perintah CLI
+              - entity: select.shoto_ihf6200_serial_preset
+                name: Preset Perintah Cepat
+              - entity: switch.shoto_ihf6200_serial_stream
+                name: Live Stream Console
+              - entity: button.shoto_ihf6200_serial_clear
+                name: Bersihkan Layar Console
+              - entity: sensor.shoto_ihf6200_serial_console
+                name: Status Console
+
+          - type: markdown
+            title: "Layar Terminal Serial (115200 Mirror)"
+            content: |
+              {% set eid = 'sensor.shoto_ihf6200_serial_console' %}
+              **Seq:** `#{{ state_attr(eid, 'seq') | int(0) }}` | **Baris:** {{ state_attr(eid, 'lines') | int(0) }} | **Drop:** {{ state_attr(eid, 'dropped') | int(0) }} | **Stream:** {{ 'AKTIF' if state_attr(eid, 'stream') else 'JEDA' }} | **Unlock:** {{ 'TERBUKA' if state_attr(eid, 'maint_unlock') else 'TERKUNCI' }}
+              **Perintah Terakhir:** `{{ state_attr(eid, 'last_cmd') or '-' }}` -> `{{ state_attr(eid, 'last_res') or 'IDLE' }}`
+
+              ```text
+              {{ state_attr(eid, 'log') or '(Menunggu output serial dari ESP32...)' }}
+              ```
+
+              *Aman tanpa unlock:* `help`, `status`, `diag`, `packs`, `cells`, `params`, `params 1..4`, `params all`, `rescan`, `celllog`. *Wajib Maintenance Unlock:* `raw`, `batraw` (`scan` diblokir saat `TBD_BINARY` terkunci anti-`0xAA`).

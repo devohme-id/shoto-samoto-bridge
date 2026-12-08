@@ -7,14 +7,59 @@
 
 #include "energy_settings.hpp"
 #include "pzem_protocol.hpp"
+#include "serial_console.hpp"
+#include "energy_console_codec.hpp"
 
 #if !ENERGY_DEBUG_SERIAL_ONLY && ENERGY_ENABLE_OTA
 #include <ArduinoOTA.h>
 #endif
 
+static SerialConsoleBuffer g_energy_console_buf;
+
+static void energy_append_console_tee(const char* data, size_t len) {
+    if (!data || len == 0u) return;
+    g_energy_console_buf.append_bytes(data, len, millis());
+}
+
+template <typename SerialPortT>
+class EnergyConsoleSerialTee : public Print {
+public:
+    explicit EnergyConsoleSerialTee(SerialPortT& hw) : hw_(hw) {}
+    void begin(unsigned long baud) { hw_.begin(baud); }
+    template <typename... Args>
+    void begin(Args&&... args) { hw_.begin(static_cast<Args&&>(args)...); }
+    void end() { hw_.end(); }
+    void setDebugOutput(bool en) { hw_.setDebugOutput(en); }
+    int available() { return hw_.available(); }
+    int read() { return hw_.read(); }
+    void flush() { hw_.flush(); }
+    operator SerialPortT&() { return hw_; }
+
+    size_t write(uint8_t b) override {
+        const size_t n = hw_.write(b);
+        const char ch = static_cast<char>(b);
+        energy_append_console_tee(&ch, 1u);
+        return n;
+    }
+
+    size_t write(const uint8_t* buf, size_t size) override {
+        const size_t n = hw_.write(buf, size);
+        if (buf && size > 0u) {
+            energy_append_console_tee(reinterpret_cast<const char*>(buf), size);
+        }
+        return n;
+    }
+
+private:
+    SerialPortT& hw_;
+};
+
+static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Serial);
+#define Serial g_energy_console_serial
+
 namespace {
 
-constexpr char kSwVersion[] = "2.1.3";
+constexpr char kSwVersion[] = "2.2.0";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -55,6 +100,53 @@ uint32_t lastWifiLog = 0;
 uint32_t mqttConnections = 0;
 wl_status_t lastWifiStatus = WL_NO_SHIELD;
 bool mqttOnline = false;
+bool maintUnlock = false;
+uint32_t maintUnlockMs = 0;
+size_t discCursor = 0;
+uint32_t lastConsolePubMs = 0;
+bool forceConsolePub = true;
+
+struct EnergyMqttCmdItem {
+    char suffix[32];
+    char payload[64];
+};
+constexpr size_t kEnergyCmdQueueCap = 6u;
+EnergyMqttCmdItem energyCmdQueue[kEnergyCmdQueueCap];
+size_t energyCmdHead = 0;
+size_t energyCmdTail = 0;
+size_t energyCmdCount = 0;
+
+void handleMqttCallback(char* topic, uint8_t* payload, unsigned int length) {
+    if (!topic) return;
+    static constexpr char kCmdInfix[] = "/cmd/";
+    const size_t pfxLen = std::strlen(kMqttPrefix);
+    if (std::strncmp(topic, kMqttPrefix, pfxLen) != 0) return;
+    if (std::strncmp(topic + pfxLen, kCmdInfix, sizeof(kCmdInfix) - 1u) != 0) return;
+    const char* suffix = topic + pfxLen + (sizeof(kCmdInfix) - 1u);
+    if (!suffix[0]) return;
+    if (energyCmdCount >= kEnergyCmdQueueCap) return;
+
+    const size_t slen = std::strlen(suffix);
+    EnergyMqttCmdItem& slot = energyCmdQueue[energyCmdTail];
+    if (slen >= sizeof(slot.suffix)) return;
+    std::memcpy(slot.suffix, suffix, slen + 1u);
+
+    const size_t plen = (length < (sizeof(slot.payload) - 1u))
+        ? static_cast<size_t>(length)
+        : (sizeof(slot.payload) - 1u);
+    if (payload && plen > 0u) std::memcpy(slot.payload, payload, plen);
+    slot.payload[plen] = '\0';
+
+    energyCmdTail = (energyCmdTail + 1u) % kEnergyCmdQueueCap;
+    energyCmdCount++;
+}
+
+uint32_t maintRemainingSeconds(uint32_t now) {
+    if (!maintUnlock) return 0u;
+    const uint32_t elapsed = now - maintUnlockMs;
+    if (elapsed >= ENERGY_MAINT_UNLOCK_TIMEOUT_MS) return 0u;
+    return (ENERGY_MAINT_UNLOCK_TIMEOUT_MS - elapsed + 999UL) / 1000UL;
+}
 
 #if ENERGY_ENABLE_OTA
 bool otaInitialized = false;
@@ -628,27 +720,60 @@ void runPollCycle() {
 
 #if !ENERGY_DEBUG_SERIAL_ONLY
 void publishConnectivityDiscovery() {
+    discCursor = 0u;
     char topic[96];
-    const int topicSize = std::snprintf(topic, sizeof(topic),
-        "homeassistant/binary_sensor/%s/connectivity/config", kDeviceId);
-    char payload[640];
-    const int payloadSize = std::snprintf(payload, sizeof(payload),
-        "{\"name\":\"Koneksi monitor\",\"unique_id\":\"%s_connectivity\","
-        "\"default_entity_id\":\"binary_sensor.%s_connectivity\","
-        "\"device_class\":\"connectivity\",\"entity_category\":\"diagnostic\","
-        "\"state_topic\":\"%s\",\"payload_on\":\"online\",\"payload_off\":\"offline\","
-        "\"device\":{\"identifiers\":[\"%s\"],\"name\":\"%s\","
-        "\"manufacturer\":\"Peacefair\",\"model\":\"PZEM-004T V3 / PZEM-017\"}}",
-        kDeviceId, kDeviceId, onlineTopic, kDeviceId, kDeviceName);
-    if (topicSize <= 0 || topicSize >= static_cast<int>(sizeof(topic)) ||
-        payloadSize <= 0 || payloadSize >= static_cast<int>(sizeof(payload))) {
-        Serial.println("[MQTT] Discovery config too long");
-        return;
+    char payload[1024];
+    if (build_energy_discovery_payload(
+            0u, kDeviceId, kDeviceName, kMqttPrefix, kSwVersion,
+            topic, sizeof(topic), payload, sizeof(payload))) {
+        if (mqtt.publish(topic, payload, true)) {
+            Serial.printf("[MQTT] Discovery published topic=%s (retained)\n", topic);
+            discCursor = 1u;
+        } else {
+            Serial.printf("[MQTT] Discovery publish failed topic=%s rc=%d\n", topic, mqtt.state());
+        }
     }
-    if (mqtt.publish(topic, payload, true)) {
-        Serial.printf("[MQTT] Discovery published topic=%s (retained)\n", topic);
+}
+
+void publishNextDiscoveryStep() {
+    const size_t total = energy_discovery_entity_count();
+    if (!mqttOnline || discCursor >= total) return;
+    char topic[96];
+    char payload[1024];
+    for (uint8_t step = 0u; step < 2u && discCursor < total; ++step) {
+        if (build_energy_discovery_payload(
+                discCursor, kDeviceId, kDeviceName, kMqttPrefix, kSwVersion,
+                topic, sizeof(topic), payload, sizeof(payload))) {
+            if (!mqtt.publish(topic, payload, true)) {
+                break;
+            }
+        }
+        discCursor++;
+    }
+}
+
+void publishConsoleState(uint32_t now) {
+    if (!mqttOnline) return;
+    const bool due = forceConsolePub ||
+        (g_energy_console_buf.is_stream_enabled() &&
+         g_energy_console_buf.is_dirty() &&
+         (lastConsolePubMs == 0u || (now - lastConsolePubMs) >= 1000UL));
+    if (!due) return;
+
+    static ConsoleSnapshot snap{};
+    static char payload[1600];
+    g_energy_console_buf.take_snapshot(snap, maintUnlock, maintRemainingSeconds(now), true);
+    const size_t n = build_console_state_json(snap, payload, sizeof(payload));
+    if (n == 0u) return;
+
+    char topic[96];
+    const int tw = std::snprintf(topic, sizeof(topic), "%s/console", kMqttPrefix);
+    if (tw <= 0 || tw >= static_cast<int>(sizeof(topic))) return;
+    if (mqtt.publish(topic, payload, false)) {
+        lastConsolePubMs = now;
+        forceConsolePub = false;
     } else {
-        Serial.printf("[MQTT] Discovery publish failed topic=%s rc=%d\n", topic, mqtt.state());
+        forceConsolePub = true;
     }
 }
 
@@ -769,10 +894,14 @@ bool ensureMqtt(uint32_t now) {
     mqttOnline = true;
     lastMqttConnectedMs = millis();
     pollImmediately = true;
+    forceConsolePub = true;
     ++mqttConnections;
     Serial.printf("[MQTT] Connected to %s:%u client=%s\n",
                   ENERGY_MQTT_HOST, static_cast<unsigned>(ENERGY_MQTT_PORT), kClientId);
     Serial.printf("[MQTT] Published %s=online (retained)\n", onlineTopic);
+    char cmdTopic[96];
+    std::snprintf(cmdTopic, sizeof(cmdTopic), "%s/cmd/+", kMqttPrefix);
+    mqtt.subscribe(cmdTopic);
     publishConnectivityDiscovery();
     return true;
 }
@@ -1078,6 +1207,180 @@ void resetDiagCounters() {
     Serial.println("[DIAG] Semua counter diagnostik telah di-reset.");
 }
 
+void executeCliCommand(const char* rawCmd, bool fromHa) {
+    if (!rawCmd) return;
+    char localBuf[48];
+    std::snprintf(localBuf, sizeof(localBuf), "%s", rawCmd);
+    char* cmd = localBuf;
+    while (*cmd == ' ' || *cmd == '\t') ++cmd;
+    size_t len = std::strlen(cmd);
+    while (len > 0 && (cmd[len - 1] == ' ' || cmd[len - 1] == '\t')) cmd[--len] = '\0';
+    if (len == 0) return;
+
+    const char* outcome = "OK";
+    if (std::strcmp(cmd, "help") == 0) {
+        printHelp();
+    } else if (std::strcmp(cmd, "status") == 0) {
+        printStatus();
+    } else if (std::strcmp(cmd, "diag") == 0) {
+        printDiag();
+    } else if (std::strcmp(cmd, "pins") == 0) {
+        printPins();
+    } else if (std::strcmp(cmd, "net") == 0 || std::strcmp(cmd, "mqtt") == 0) {
+        printNetStatus();
+    } else if (std::strcmp(cmd, "mqtt republish") == 0) {
+#if ENERGY_DEBUG_SERIAL_ONLY
+        Serial.println("[MQTT] ENERGY_DEBUG_SERIAL_ONLY=1, MQTT nonaktif.");
+#else
+        if (mqttOnline) {
+            publishConnectivityDiscovery();
+        } else {
+            Serial.println("[MQTT] Belum terhubung ke broker.");
+        }
+#endif
+    } else if (std::strcmp(cmd, "poll") == 0) {
+        abortAsyncPoll();
+        Serial.println("[CLI] Menjalankan poll + publish MQTT segera...");
+        runPollCycle();
+        while (pollState != POLL_IDLE) {
+            yieldServices(1);
+            runPollCycle();
+        }
+    } else if (std::strcmp(cmd, "raw") == 0) {
+        rawLog = !rawLog;
+        Serial.printf("Raw Modbus hex logging: %s\n", rawLog ? "ON" : "OFF");
+    } else if (std::strcmp(cmd, "autolog") == 0) {
+        autoLog = !autoLog;
+        Serial.printf("Auto periodic [PZEM] logging: %s\n", autoLog ? "ON" : "OFF");
+    } else if (std::strcmp(cmd, "resetdiag") == 0) {
+        resetDiagCounters();
+    } else if (std::strcmp(cmd, "reboot") == 0) {
+        Serial.println("[CLI] Restarting ESP32...");
+#if !ENERGY_DEBUG_SERIAL_ONLY
+        if (fromHa && mqttOnline) {
+            g_energy_console_buf.set_command_outcome(cmd, "OK");
+            publishConsoleState(millis());
+            mqtt.publish(onlineTopic, "offline", true);
+            mqtt.loop();
+            delay(200);
+        }
+#endif
+        Serial.flush();
+        delay(100);
+        ESP.restart();
+    } else if (std::strcmp(cmd, "grid") == 0 || std::strncmp(cmd, "grid ", 5) == 0) {
+        uint8_t addr = ENERGY_GRID_ADDR;
+        const char* arg = std::strlen(cmd) > 5 ? cmd + 5 : "";
+        while (*arg == ' ') ++arg;
+        if (!parseAddrArg(arg, ENERGY_GRID_ADDR, addr)) {
+            Serial.println("Alamat tidak valid. Gunakan 1..248 atau 0x01..0xF8.");
+            outcome = "INVALID";
+        } else {
+            abortAsyncPoll();
+            probeGridCli(addr);
+        }
+    } else if (std::strcmp(cmd, "pv") == 0 || std::strncmp(cmd, "pv ", 3) == 0) {
+        uint8_t addr = ENERGY_PV_ADDR;
+        const char* arg = std::strlen(cmd) > 3 ? cmd + 3 : "";
+        while (*arg == ' ') ++arg;
+        if (!parseAddrArg(arg, ENERGY_PV_ADDR, addr)) {
+            Serial.println("Alamat tidak valid. Gunakan 1..248 atau 0x01..0xF8.");
+            outcome = "INVALID";
+        } else {
+            abortAsyncPoll();
+            probePvCli(addr);
+        }
+    } else if (std::strcmp(cmd, "pvswap") == 0) {
+        abortAsyncPoll();
+        Serial2.end();
+        pvUartReady = false;
+        pvPinsSwapped = !pvPinsSwapped;
+        ensurePvUart();
+        Serial.printf("[CLI PV] Pin UART2 ditukar ke RX=GPIO%d TX=GPIO%d (%s)\n",
+                      activePvRx(), activePvTx(), pvPinsSwapped ? "SWAPPED" : "DEFAULT");
+        probePvCli(ENERGY_PV_ADDR);
+    } else if (std::strcmp(cmd, "pvburst") == 0) {
+        abortAsyncPoll();
+        burstPvLedTest();
+    } else if (std::strcmp(cmd, "scan") == 0 || std::strncmp(cmd, "scan ", 5) == 0) {
+        const char* arg = std::strlen(cmd) > 5 ? cmd + 5 : "";
+        while (*arg == ' ') ++arg;
+        abortAsyncPoll();
+        scanBus(arg);
+    } else {
+        Serial.println("Perintah tidak dikenal. Ketik 'help' untuk daftar perintah.");
+        outcome = "INVALID";
+    }
+
+    if (fromHa) {
+        g_energy_console_buf.set_command_outcome(cmd, outcome);
+#if !ENERGY_DEBUG_SERIAL_ONLY
+        forceConsolePub = true;
+#endif
+    }
+}
+
+#if !ENERGY_DEBUG_SERIAL_ONLY
+void processMqttCommands(uint32_t now) {
+    if (maintUnlock && (now - maintUnlockMs) >= ENERGY_MAINT_UNLOCK_TIMEOUT_MS) {
+        maintUnlock = false;
+        maintUnlockMs = 0;
+        Serial.println("[HA] Maintenance Unlock auto-relocked (timeout)");
+        forceConsolePub = true;
+    }
+
+    while (energyCmdCount > 0u) {
+        EnergyMqttCmdItem item = energyCmdQueue[energyCmdHead];
+        energyCmdHead = (energyCmdHead + 1u) % kEnergyCmdQueueCap;
+        energyCmdCount--;
+
+        EnergyHaActionCmd act{};
+        if (!parse_energy_ha_command(item.suffix, item.payload, maintUnlock, act)) {
+            if (std::strcmp(item.suffix, "serial_cmd") == 0 ||
+                std::strcmp(item.suffix, "serial_preset") == 0) {
+                const char* errCode = (act.type == ENERGY_ACT_DENIED_LOCKED) ? "DENIED_LOCKED" : "INVALID";
+                g_energy_console_buf.set_command_outcome(act.text_val, errCode);
+                if (act.type == ENERGY_ACT_DENIED_LOCKED) {
+                    Serial.printf("[HA CLI] DENIED: aktifkan Maintenance Unlock untuk '%s'\n", act.text_val);
+                } else {
+                    Serial.printf("[HA CLI] INVALID: perintah '%s' tidak dikenal\n", act.text_val);
+                }
+                forceConsolePub = true;
+            } else {
+                Serial.printf("[HA CMD] INVALID (%s=%s)\n", item.suffix, item.payload);
+            }
+            continue;
+        }
+
+        switch (act.type) {
+            case ENERGY_ACT_SET_MAINT_UNLOCK:
+                maintUnlock = act.bool_val;
+                maintUnlockMs = act.bool_val ? millis() : 0u;
+                Serial.printf("[HA CMD] Maintenance Unlock -> %s\n", act.bool_val ? "ON" : "OFF");
+                forceConsolePub = true;
+                break;
+            case ENERGY_ACT_SET_SERIAL_STREAM:
+                g_energy_console_buf.set_stream_enabled(act.bool_val);
+                Serial.printf("[HA CLI] Serial Live Stream -> %s\n", act.bool_val ? "ON" : "OFF");
+                forceConsolePub = true;
+                break;
+            case ENERGY_ACT_SERIAL_CLEAR:
+                g_energy_console_buf.clear();
+                forceConsolePub = true;
+                break;
+            case ENERGY_ACT_SERIAL_PRESET_NOOP:
+                break;
+            case ENERGY_ACT_SERIAL_CMD:
+                Serial.printf("[HA CLI] > %s\n", act.text_val);
+                executeCliCommand(act.text_val, true);
+                break;
+            default:
+                break;
+        }
+    }
+}
+#endif
+
 void handleSerialCli() {
     static char cmdBuf[48];
     static size_t pos = 0;
@@ -1087,94 +1390,7 @@ void handleSerialCli() {
             if (pos == 0) continue;
             cmdBuf[pos] = '\0';
             pos = 0;
-
-            char* cmd = cmdBuf;
-            while (*cmd == ' ' || *cmd == '\t') ++cmd;
-            size_t len = std::strlen(cmd);
-            while (len > 0 && (cmd[len - 1] == ' ' || cmd[len - 1] == '\t')) cmd[--len] = '\0';
-            if (len == 0) continue;
-
-            if (std::strcmp(cmd, "help") == 0) {
-                printHelp();
-            } else if (std::strcmp(cmd, "status") == 0) {
-                printStatus();
-            } else if (std::strcmp(cmd, "diag") == 0) {
-                printDiag();
-            } else if (std::strcmp(cmd, "pins") == 0) {
-                printPins();
-            } else if (std::strcmp(cmd, "net") == 0 || std::strcmp(cmd, "mqtt") == 0) {
-                printNetStatus();
-            } else if (std::strcmp(cmd, "mqtt republish") == 0) {
-#if ENERGY_DEBUG_SERIAL_ONLY
-                Serial.println("[MQTT] ENERGY_DEBUG_SERIAL_ONLY=1, MQTT nonaktif.");
-#else
-                if (mqttOnline) {
-                    publishConnectivityDiscovery();
-                } else {
-                    Serial.println("[MQTT] Belum terhubung ke broker.");
-                }
-#endif
-            } else if (std::strcmp(cmd, "poll") == 0) {
-                abortAsyncPoll();
-                Serial.println("[CLI] Menjalankan poll + publish MQTT segera...");
-                runPollCycle();
-                while (pollState != POLL_IDLE) {
-                    yieldServices(1);
-                    runPollCycle();
-                }
-            } else if (std::strcmp(cmd, "raw") == 0) {
-                rawLog = !rawLog;
-                Serial.printf("Raw Modbus hex logging: %s\n", rawLog ? "ON" : "OFF");
-            } else if (std::strcmp(cmd, "autolog") == 0) {
-                autoLog = !autoLog;
-                Serial.printf("Auto periodic [PZEM] logging: %s\n", autoLog ? "ON" : "OFF");
-            } else if (std::strcmp(cmd, "resetdiag") == 0) {
-                resetDiagCounters();
-            } else if (std::strcmp(cmd, "reboot") == 0) {
-                Serial.println("[CLI] Restarting ESP32...");
-                Serial.flush();
-                delay(100);
-                ESP.restart();
-            } else if (std::strcmp(cmd, "grid") == 0 || std::strncmp(cmd, "grid ", 5) == 0) {
-                uint8_t addr = ENERGY_GRID_ADDR;
-                const char* arg = std::strlen(cmd) > 5 ? cmd + 5 : "";
-                while (*arg == ' ') ++arg;
-                if (!parseAddrArg(arg, ENERGY_GRID_ADDR, addr)) {
-                    Serial.println("Alamat tidak valid. Gunakan 1..248 atau 0x01..0xF8.");
-                } else {
-                    abortAsyncPoll();
-                    probeGridCli(addr);
-                }
-            } else if (std::strcmp(cmd, "pv") == 0 || std::strncmp(cmd, "pv ", 3) == 0) {
-                uint8_t addr = ENERGY_PV_ADDR;
-                const char* arg = std::strlen(cmd) > 3 ? cmd + 3 : "";
-                while (*arg == ' ') ++arg;
-                if (!parseAddrArg(arg, ENERGY_PV_ADDR, addr)) {
-                    Serial.println("Alamat tidak valid. Gunakan 1..248 atau 0x01..0xF8.");
-                } else {
-                    abortAsyncPoll();
-                    probePvCli(addr);
-                }
-            } else if (std::strcmp(cmd, "pvswap") == 0) {
-                abortAsyncPoll();
-                Serial2.end();
-                pvUartReady = false;
-                pvPinsSwapped = !pvPinsSwapped;
-                ensurePvUart();
-                Serial.printf("[CLI PV] Pin UART2 ditukar ke RX=GPIO%d TX=GPIO%d (%s)\n",
-                              activePvRx(), activePvTx(), pvPinsSwapped ? "SWAPPED" : "DEFAULT");
-                probePvCli(ENERGY_PV_ADDR);
-            } else if (std::strcmp(cmd, "pvburst") == 0) {
-                abortAsyncPoll();
-                burstPvLedTest();
-            } else if (std::strcmp(cmd, "scan") == 0 || std::strncmp(cmd, "scan ", 5) == 0) {
-                const char* arg = std::strlen(cmd) > 5 ? cmd + 5 : "";
-                while (*arg == ' ') ++arg;
-                abortAsyncPoll();
-                scanBus(arg);
-            } else {
-                Serial.println("Perintah tidak dikenal. Ketik 'help' untuk daftar perintah.");
-            }
+            executeCliCommand(cmdBuf, false);
         } else if (pos < sizeof(cmdBuf) - 1) {
             cmdBuf[pos++] = c;
         }
@@ -1230,7 +1446,8 @@ void setup() {
             mqtt.setServer(ENERGY_MQTT_HOST, ENERGY_MQTT_PORT);
             mqtt.setSocketTimeout(1);
             mqtt.setKeepAlive(15);
-            if (!mqtt.setBufferSize(768)) Serial.println("[MQTT] Could not allocate discovery buffer");
+            mqtt.setCallback(handleMqttCallback);
+            if (!mqtt.setBufferSize(1600)) Serial.println("[MQTT] Could not allocate discovery buffer");
         } else {
             Serial.println("[CONFIG] MQTT host unset (Wi-Fi & OTA aktif, MQTT nonaktif)");
         }
@@ -1250,7 +1467,11 @@ void loop() {
         ArduinoOTA.handle();
 #endif
         if (kNetworkConfigured && !isOtaActive()) {
-            ensureMqtt(now);
+            if (ensureMqtt(now)) {
+                processMqttCommands(now);
+                publishNextDiscoveryStep();
+                publishConsoleState(now);
+            }
         }
     }
 #endif

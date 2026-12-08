@@ -1,4 +1,5 @@
 #include "../ihf6200/firmware/samoto_energy_monitor_ihf6200/pzem_protocol.hpp"
+#include "../ihf6200/firmware/samoto_energy_monitor_ihf6200/energy_console_codec.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -126,5 +127,70 @@ int main() {
     assert(std::strcmp(fullHex, "01 04 00 00 00 0A 70 0D") == 0);
     assert(energy::formatHexFrame(acRead, 0, fullHex, sizeof(fullHex)) == 0 && fullHex[0] == '\0');
 
-    std::cout << "PZEM read-only protocol and telemetry PASS\n";
+    // Energy Monitor MQTT Discovery & Serial Console command tests
+    {
+        assert(energy_discovery_entity_count() == 8u);
+        char topic[160];
+        char payload[ENERGY_HA_MAX_PAYLOAD + 64];
+        bool saw_conn = false, saw_console = false, saw_cmd = false, saw_unlock = false;
+        for (size_t i = 0u; i < energy_discovery_entity_count(); ++i) {
+            assert(build_energy_discovery_payload(
+                i, "samoto_energy_ihf6200", "Monitoring Energi IHF6200",
+                "samoto_energy/ihf6200", "2.2.0",
+                topic, sizeof(topic), payload, sizeof(payload)));
+            size_t plen = std::strlen(payload);
+            assert(plen > 0u && plen <= ENERGY_HA_MAX_PAYLOAD);
+            std::string tstr(topic);
+            std::string pstr(payload, plen);
+            if (tstr == "homeassistant/binary_sensor/samoto_energy_ihf6200/connectivity/config") saw_conn = true;
+            if (tstr == "homeassistant/sensor/samoto_energy_ihf6200/serial_console/config") {
+                saw_console = true;
+                assert(pstr.find("\"json_attributes_topic\":\"samoto_energy/ihf6200/console\"") != std::string::npos);
+            }
+            if (tstr == "homeassistant/text/samoto_energy_ihf6200/serial_cmd/config") {
+                saw_cmd = true;
+                assert(pstr.find("\"command_topic\":\"samoto_energy/ihf6200/cmd/serial_cmd\"") != std::string::npos);
+            }
+            if (tstr == "homeassistant/switch/samoto_energy_ihf6200/sw_maint_unlock/config") {
+                saw_unlock = true;
+                assert(pstr.find("\"command_topic\":\"samoto_energy/ihf6200/cmd/maint_unlock\"") != std::string::npos);
+            }
+        }
+        assert(saw_conn && saw_console && saw_cmd && saw_unlock);
+
+        EnergyHaActionCmd act{};
+        for (const char* safe_cmd : {"help", "status", "diag", "pins", "net", "mqtt", "mqtt republish",
+                                     "poll", "autolog", "grid", "grid 1", "grid 0xF8", "pv", "pv 2",
+                                     "scan", "scan grid", "scan pv"}) {
+            assert(parse_energy_ha_command("serial_cmd", safe_cmd, false, act));
+            assert(act.type == ENERGY_ACT_SERIAL_CMD);
+        }
+        assert(parse_energy_ha_command("serial_preset", "-- pilih --", false, act));
+        assert(act.type == ENERGY_ACT_SERIAL_PRESET_NOOP);
+        assert(parse_energy_ha_command("maint_unlock", "ON", false, act));
+        assert(act.type == ENERGY_ACT_SET_MAINT_UNLOCK && act.bool_val);
+
+        for (const char* locked_cmd : {"raw", "pvswap", "pvburst", "resetdiag", "reboot"}) {
+            assert(!parse_energy_ha_command("serial_cmd", locked_cmd, false, act));
+            assert(act.type == ENERGY_ACT_DENIED_LOCKED);
+            assert(parse_energy_ha_command("serial_cmd", locked_cmd, true, act));
+            assert(act.type == ENERGY_ACT_SERIAL_CMD);
+        }
+        for (const char* bad_cmd : {"", "grid 999", "pv abc", "scan inv", "unknown"}) {
+            assert(!parse_energy_ha_command("serial_cmd", bad_cmd, true, act));
+            assert(act.type == ENERGY_ACT_INVALID);
+        }
+
+        SerialConsoleBuffer cbuf;
+        cbuf.append_bytes("[PZEM] grid ok\n[PZEM] pv ok\n", 30u, 15000u);
+        cbuf.set_command_outcome("diag", "OK");
+        ConsoleSnapshot snap{};
+        cbuf.take_snapshot(snap, true, 295u, true);
+        assert(snap.line_count == 2u);
+        assert(build_console_state_json(snap, payload, sizeof(payload)) > 0u);
+        assert(std::strstr(payload, "\"maint_unlock\":true") != nullptr);
+        assert(std::strstr(payload, "\"maint_rem_s\":295") != nullptr);
+    }
+
+    std::cout << "PZEM read-only protocol, telemetry & console PASS\n";
 }

@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "bridge_protocols.hpp"
+#include "serial_console.hpp"
 
 static constexpr size_t HA_MQTT_MAX_PAYLOAD = 1400u;
 
@@ -81,7 +82,11 @@ enum HaActionType : uint8_t {
     HA_ACT_SET_DCL,
     HA_ACT_SET_MAX_DV,
     HA_ACT_SET_MAX_CHARGE_SOC,
-    HA_ACT_RESET_POLICY
+    HA_ACT_RESET_POLICY,
+    HA_ACT_SERIAL_CMD,
+    HA_ACT_SERIAL_PRESET_NOOP,
+    HA_ACT_SET_SERIAL_STREAM,
+    HA_ACT_SERIAL_CLEAR
 };
 
 struct HaActionCmd {
@@ -89,6 +94,7 @@ struct HaActionCmd {
     bool bool_val = false;
     uint8_t u8_val = 0;
     float float_val = 0.0f;
+    char text_val[CONSOLE_MAX_CMD_LEN] = "";
 };
 
 struct HaDiagSnapshot {
@@ -416,6 +422,38 @@ inline bool parse_ha_command(
         out.type = HA_ACT_SET_MAINT_UNLOCK;
         out.bool_val = b;
         return true;
+    }
+    if (std::strcmp(suffix, "serial_stream") == 0) {
+        bool b = false;
+        if (!ha_detail::parse_bool_payload(ps, plen, b)) { out.type = HA_ACT_INVALID; return false; }
+        out.type = HA_ACT_SET_SERIAL_STREAM;
+        out.bool_val = b;
+        return true;
+    }
+    if (std::strcmp(suffix, "serial_clear") == 0) {
+        if (!ha_detail::parse_button_payload(ps, plen)) { out.type = HA_ACT_INVALID; return false; }
+        out.type = HA_ACT_SERIAL_CLEAR;
+        return true;
+    }
+    if (std::strcmp(suffix, "serial_cmd") == 0 || std::strcmp(suffix, "serial_preset") == 0) {
+        const bool is_preset = (std::strcmp(suffix, "serial_preset") == 0);
+        if (plen >= sizeof(out.text_val)) {
+            out.type = HA_ACT_INVALID;
+            return false;
+        }
+        if (plen > 0u) std::memcpy(out.text_val, ps, plen);
+        out.text_val[plen] = '\0';
+        const ConsoleCmdVerdict v = classify_bridge_serial_command(ps, plen, maintenance_unlocked, is_preset);
+        if (v == CONSOLE_CMD_NOOP) {
+            out.type = HA_ACT_SERIAL_PRESET_NOOP;
+            return true;
+        }
+        if (v == CONSOLE_CMD_ALLOWED) {
+            out.type = HA_ACT_SERIAL_CMD;
+            return true;
+        }
+        out.type = (v == CONSOLE_CMD_NEEDS_UNLOCK) ? HA_ACT_DENIED_LOCKED : HA_ACT_INVALID;
+        return false;
     }
 
     // 2. Critical commands (require maintenance_unlocked == true)
@@ -809,7 +847,8 @@ enum HaDiscoveryType : uint8_t {
     HA_DISC_BUTTON,
     HA_DISC_SWITCH,
     HA_DISC_SELECT,
-    HA_DISC_NUMBER
+    HA_DISC_NUMBER,
+    HA_DISC_TEXT
 };
 
 namespace ha_detail {
@@ -842,6 +881,7 @@ inline const char* ha_component_name(HaDiscoveryType t) {
         case HA_DISC_SWITCH:        return "switch";
         case HA_DISC_SELECT:        return "select";
         case HA_DISC_NUMBER:        return "number";
+        case HA_DISC_TEXT:          return "text";
         default:                    return "sensor";
     }
 }
@@ -920,7 +960,14 @@ static const HaDiscoveryDesc kGlobalDiscovery[] = {
     {HA_DISC_NUMBER, "num_policy_max_dv",  "Policy Max Delta V",     "bank", "{{ value_json.pol_dv }}",      "V",     "voltage", nullptr, "config", "policy_max_dv", nullptr, nullptr, "0.5",  "1.5",  "0.05", false},
     {HA_DISC_NUMBER, "num_policy_max_charge_soc", "Max Charge SOC", "bank", "{{ value_json.pol_soc_max }}", "%", nullptr, nullptr, "config", "policy_max_charge_soc", nullptr, nullptr, "1", "100", "1", false},
     {HA_DISC_BUTTON, "btn_policy_reset",   "Reset Policy Defaults",  nullptr, nullptr, nullptr, nullptr, nullptr, "config", "policy_reset", "PRESS", nullptr, nullptr, nullptr, nullptr, false},
-    {HA_DISC_BUTTON, "btn_restart",        "Restart ESP32",          nullptr, nullptr, nullptr, nullptr, nullptr, "config", "restart",      "PRESS", nullptr, nullptr, nullptr, nullptr, false}
+    {HA_DISC_BUTTON, "btn_restart",        "Restart ESP32",          nullptr, nullptr, nullptr, nullptr, nullptr, "config", "restart",      "PRESS", nullptr, nullptr, nullptr, nullptr, false},
+
+    // Serial Monitor Console (native HA text/select/switch/button + json_attributes sensor)
+    {HA_DISC_SENSOR, "serial_console",     "Serial Console",         "console", "{{ value_json.seq ~ ' | ' ~ value_json.last_res }}", nullptr, nullptr, nullptr, "diagnostic", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, true},
+    {HA_DISC_TEXT,   "serial_cmd",         "Serial Command",         "console", "{{ value_json.last_cmd }}", nullptr, nullptr, nullptr, "config", "serial_cmd", nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_SELECT, "serial_preset",      "Serial Quick Command",   "console", "{{ '-- pilih --' }}", nullptr, nullptr, nullptr, "config", "serial_preset", nullptr, "[\"-- pilih --\",\"help\",\"status\",\"diag\",\"packs\",\"cells\",\"params\",\"params all\",\"rescan\",\"celllog\"]", nullptr, nullptr, nullptr, false},
+    {HA_DISC_SWITCH, "serial_stream",      "Serial Live Stream",     "console", "{{ 'ON' if value_json.stream else 'OFF' }}", nullptr, nullptr, nullptr, "config", "serial_stream", nullptr, nullptr, nullptr, nullptr, nullptr, false},
+    {HA_DISC_BUTTON, "serial_clear",       "Serial Clear Console",   nullptr,   nullptr, nullptr, nullptr, nullptr, "diagnostic", "serial_clear", "PRESS", nullptr, nullptr, nullptr, nullptr, false}
 };
 
 static const HaDiscoveryDesc kPackStaticDesc[] = {
@@ -1111,6 +1158,10 @@ inline bool build_ha_discovery_payload(
         if (desc.num_max) w.kv_raw("max", desc.num_max);
         if (desc.num_step) w.kv_raw("step", desc.num_step);
         w.kv_str("mode", "box");
+    } else if (desc.type == HA_DISC_TEXT) {
+        w.kv_u32("min", 0u);
+        w.kv_u32("max", CONSOLE_MAX_CMD_LEN - 1u);
+        w.kv_str("mode", "text");
     }
 
     // Device block
