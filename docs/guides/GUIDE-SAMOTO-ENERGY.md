@@ -92,8 +92,15 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
 #### Panduan Tes Malam `PZEM-017` (Saat Panel PV `0 V` / `< 7 V DC`)
 
-Pada malam hari (atau saat MCB PV dimatikan), tegangan panel surya turun di bawah `7 V DC` sehingga MCU utama di dalam `PZEM-017` padam total dan akan selalu melaporkan `rx=0/7 detail=timeout`. Karena `PZEM-017` memisahkan catu sisi ukur dan sisi komunikasi dengan isolator internal, tes malam **wajib menyalakan kedua sisi secara bersamaan**:
+Pada malam hari (atau saat MCB PV dimatikan), tegangan panel surya turun di bawah `7 V DC` sehingga MCU utama di dalam `PZEM-017` padam total dan akan selalu melaporkan `rx=0/7 detail=timeout`. Karena `PZEM-017` memisahkan catu sisi ukur dan sisi komunikasi dengan isolator internal, tes malam **wajib menyalakan kedua sisi sekaligus** serta menjaga referensi **`GND` sisi RS485** (hanya pin `GND` pada konektor 4-pin RS485 ke `XY-K485 GND` — **jangan pernah** hubungkan ke `PV−` / `U−`):
 
+- **Metode Paling Bersih & Terbukti Normal (Direkomendasikan): Catu DC Eksternal (`9–24 V DC`) pada Terminal `U+` / `U−`:**
+  1. **Matikan MCB/isolator DC PV dan lepas kabel PV dari `U+` / `U−`** terlebih dahulu demi keselamatan.
+  2. Beri tegangan simulasi **`9–24 V DC`** dari adaptor/power supply bench ke terminal `U+` (`+`) dan `U−` (`−`) agar MCU utama `PZEM-017` aktif normal (`>= 7 V DC`).
+  3. Pastikan **4-pin RS485** terhubung lengkap: `5V` (dari adaptor `5 V`), `A`, `B`, dan **`GND` terhubung ke `GND` `XY-K485`** (tanpa `GND` RS485 ini, `A` dan `B` mengambang sama-sama `~2.5 V` / beda `0 V`; setelah `GND` RS485 tersambung normal, terukur `A > B`, mis. `A ≈ 2.9 V` & `B ≈ 2.2 V`). Catatan: untuk `XY-K485` dengan ESP32 `GPIO19`, gunakan `VCC XY-K485 = 3.3 V` agar tidak terjadi kebocoran tegangan `5 V → 3.3 V` yang membuat LED `RX` menyala redup/terus-menerus.
+  4. Setelah selesai tes malam, **matikan catu DC simulasi & lepas kabelnya**, baru sambungkan kembali `U+` / `U−` ke string PV dengan MCB PV dalam kondisi `OFF`.
+
+- **Alternatif Bench (Tanpa Melepas Terminal Ukur, Memakai Port Micro-USB `5 V`):**
 1. **Siapkan dua sumber 5 V terpisah (keselamatan utama):**
    - **Catu #1 (Port 4-pin RS485 `5V` & `GND` pada `PZEM-017`):** adaptor `5 V DC (>100 mA)` eksternal untuk menghidupkan rangkaian komunikasi RS485 di sisi luar isolator.
    - **Catu #2 (Port Micro-USB `5 V` pada bodi `PZEM-017`):** gunakan **power bank 5 V yang terisolasi (*floating*)** atau adaptor USB 5 V terpisah — **jangan** memakai port USB laptop yang terhubung ke *ground* listrik rumah bila shunt/`U+`/`U−` masih menempel ke string PV atap. Jika ragu, **matikan MCB/isolator DC PV terlebih dahulu** sebelum mencolokkan Micro-USB, dan **cabut kembali Micro-USB** setelah tes selesai.
