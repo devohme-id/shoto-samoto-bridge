@@ -69,6 +69,13 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1
 #endif
+// Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, RX<->GPIO33, TX<->GPIO32)
+#ifndef ENERGY_LOAD_RX
+#define ENERGY_LOAD_RX 32
+#endif
+#ifndef ENERGY_LOAD_TX
+#define ENERGY_LOAD_TX 33
+#endif
 #ifndef ENERGY_REPLY_TIMEOUT_MS
 #define ENERGY_REPLY_TIMEOUT_MS 600
 #endif
@@ -84,8 +91,8 @@ constexpr int8_t kGridTx = ENERGY_GRID_TX;
 constexpr int8_t kPvRx = ENERGY_PV_RX;
 constexpr int8_t kPvTx = ENERGY_PV_TX;
 constexpr int8_t kPvDirection = ENERGY_PV_DE_PIN;
-constexpr int8_t kLoadRx = 32;
-constexpr int8_t kLoadTx = 33;
+constexpr int8_t kLoadRx = ENERGY_LOAD_RX;
+constexpr int8_t kLoadTx = ENERGY_LOAD_TX;
 constexpr uint32_t kReplyTimeoutMsCfg = ENERGY_REPLY_TIMEOUT_MS;
 constexpr uint32_t kPollMsCfg = ENERGY_POLL_MS;
 constexpr uint32_t kHealthLogMsCfg = ENERGY_HEALTH_LOG_MS;
@@ -102,3 +109,12 @@ static_assert(!(ENERGY_ENABLE_GRID && ENERGY_ENABLE_PV) ||
               (kGridRx != kPvRx && kGridRx != kPvTx && kGridTx != kPvRx && kGridTx != kPvTx &&
                (kPvDirection < 0 || (kPvDirection != kGridRx && kPvDirection != kGridTx))),
               "Grid and PV UART/DE pins must not overlap when both are enabled");
+static_assert(kLoadRx != kLoadTx && kLoadRx >= 0 && kLoadRx <= 39 && kLoadTx >= 0 && kLoadTx <= 33,
+              "LOAD RX/TX must be valid distinct ESP32 GPIOs (TX cannot use input-only GPIO34..39)");
+static_assert(!(ENERGY_ENABLE_LOAD && ENERGY_ENABLE_GRID) ||
+              (kLoadRx != kGridRx && kLoadRx != kGridTx && kLoadTx != kGridRx && kLoadTx != kGridTx),
+              "Load and Grid UART pins must not overlap when both are enabled");
+static_assert(!(ENERGY_ENABLE_LOAD && ENERGY_ENABLE_PV) ||
+              (kLoadRx != kPvRx && kLoadRx != kPvTx && kLoadTx != kPvRx && kLoadTx != kPvTx &&
+               (kPvDirection < 0 || (kPvDirection != kLoadRx && kPvDirection != kLoadTx))),
+              "Load and PV UART/DE pins must not overlap when both are enabled");

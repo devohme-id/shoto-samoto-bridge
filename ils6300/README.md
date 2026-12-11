@@ -7,7 +7,7 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `ILS6300`** (`2-Pack 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
 | **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ils6300.ino](firmware/shoto_samoto_bridge_ils6300/shoto_samoto_bridge_ils6300.ino) | `shoto_bridge/ils6300` (`220` entitas HA pada `v3.5.0`, termasuk Serial Monitor CLI HA) |
-| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto_energy/ils6300/{status,grid,pv,console}` (`8` entitas Discovery + paket energi pada `v2.2.0`) |
+| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ils6300.ino](firmware/samoto_energy_monitor_ils6300/samoto_energy_monitor_ils6300.ino) | `samoto_energy/ils6300/{status,grid,load,pv,console}` (`8` entitas Discovery + paket energi + beban AC OUT `RX32/TX33` tanpa BSS138 pada `v2.3.0`) |
 
 Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=ILS6300`, `PollPacks=2` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 

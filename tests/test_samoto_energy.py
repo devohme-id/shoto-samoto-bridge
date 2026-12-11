@@ -69,6 +69,12 @@ class TestSamotoEnergy(unittest.TestCase):
                 pv_status = sensors[f"sensor.{prefix}_pv_status"]
                 self.assertEqual(pv_status["state_topic"], f"{topics}/pv")
                 self.assertEqual(pv_status["expire_after"], 20)
+                load_status = sensors[f"sensor.{prefix}_load_status"]
+                self.assertEqual(load_status["state_topic"], f"{topics}/load")
+                self.assertEqual(load_status["expire_after"], 20)
+                home_cfg = dashboard["views"][0]["sections"][0]["cards"][1]["entities"]["home"]
+                self.assertEqual(home_cfg["entity"], f"sensor.{prefix}_load_power")
+                self.assertTrue(home_cfg["override_state"])
 
     def test_profile_topics_and_default_meter_gates(self):
         firmware = REPO_ROOT / "ihf6200" / "firmware" / "samoto_energy_monitor_ihf6200"
@@ -123,10 +129,12 @@ class TestSamotoEnergy(unittest.TestCase):
             '"resetdiag"',
             '"reboot"',
             '"grid"',
+            '"load"',
             '"pv"',
             '"scan"',
         ):
             self.assertIn(cmd, ino, f"Missing Serial CLI command handler: {cmd}")
+        self.assertIn("POLL_LOAD_RX", ino)
 
         # Ensure loop() handles Serial CLI before network checks and does not early-return on disconnected Wi-Fi/MQTT.
         loop_match = re.search(r"void\s+loop\s*\(\s*\)\s*\{(.*?)\n\}", ino, re.DOTALL)
@@ -162,6 +170,7 @@ class TestSamotoEnergy(unittest.TestCase):
                 f"{site}-bridge.svg",
                 f"{site}-energy-monitor.svg",
                 f"{site}-pzem-004t-pln.svg",
+                f"{site}-pzem-004t-load.svg",
                 f"{site}-pzem-017-pv.svg",
                 f"{site}-pzem-017-bench-xy-k485.svg",
             )

@@ -13,6 +13,8 @@
 #define ENERGY_MQTT_PASSWORD ""
 
 // Mulai komisioning lewat USB dengan semua meter nonaktif.
+// Untuk mengaktifkan meter Beban Inverter (PZEM-004T tanpa isolator/BSS138 di RX=GPIO32, TX=GPIO33),
+// ubah ENERGY_ENABLE_LOAD ke 1 di energy_local.h.
 #ifndef ENERGY_ENABLE_GRID
 #define ENERGY_ENABLE_GRID 0
 #endif

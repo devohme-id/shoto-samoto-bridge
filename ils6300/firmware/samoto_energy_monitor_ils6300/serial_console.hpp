@@ -366,6 +366,7 @@ inline ConsoleCmdVerdict classify_energy_serial_command(
         console_detail::eq_str(cmd, len, "autolog") ||
         console_detail::eq_str(cmd, len, "scan") ||
         console_detail::eq_str(cmd, len, "scan grid") ||
+        console_detail::eq_str(cmd, len, "scan load") ||
         console_detail::eq_str(cmd, len, "scan pv")) {
         return CONSOLE_CMD_ALLOWED;
     }
@@ -373,6 +374,13 @@ inline ConsoleCmdVerdict classify_energy_serial_command(
         return CONSOLE_CMD_ALLOWED;
     }
     if (console_detail::starts_with_str(cmd, len, "grid ")) {
+        return console_detail::parse_pzem_addr_span(cmd + 5, len - 5u)
+            ? CONSOLE_CMD_ALLOWED : CONSOLE_CMD_INVALID;
+    }
+    if (console_detail::eq_str(cmd, len, "load")) {
+        return CONSOLE_CMD_ALLOWED;
+    }
+    if (console_detail::starts_with_str(cmd, len, "load ")) {
         return console_detail::parse_pzem_addr_span(cmd + 5, len - 5u)
             ? CONSOLE_CMD_ALLOWED : CONSOLE_CMD_INVALID;
     }

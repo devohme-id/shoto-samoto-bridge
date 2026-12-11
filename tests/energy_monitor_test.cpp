@@ -160,8 +160,9 @@ int main() {
 
         EnergyHaActionCmd act{};
         for (const char* safe_cmd : {"help", "status", "diag", "pins", "net", "mqtt", "mqtt republish",
-                                     "poll", "autolog", "grid", "grid 1", "grid 0xF8", "pv", "pv 2",
-                                     "scan", "scan grid", "scan pv"}) {
+                                     "poll", "autolog", "grid", "grid 1", "grid 0xF8", "load",
+                                     "load 1", "load 0xF8", "pv", "pv 2", "scan", "scan grid",
+                                     "scan load", "scan pv"}) {
             assert(parse_energy_ha_command("serial_cmd", safe_cmd, false, act));
             assert(act.type == ENERGY_ACT_SERIAL_CMD);
         }
@@ -176,7 +177,7 @@ int main() {
             assert(parse_energy_ha_command("serial_cmd", locked_cmd, true, act));
             assert(act.type == ENERGY_ACT_SERIAL_CMD);
         }
-        for (const char* bad_cmd : {"", "grid 999", "pv abc", "scan inv", "unknown"}) {
+        for (const char* bad_cmd : {"", "grid 999", "load 999", "load abc", "pv abc", "scan inv", "unknown"}) {
             assert(!parse_energy_ha_command("serial_cmd", bad_cmd, true, act));
             assert(act.type == ENERGY_ACT_INVALID);
         }

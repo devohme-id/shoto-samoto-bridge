@@ -51,11 +51,12 @@ views:
             decimals: 1
         home:
           name: Load
-          # Otomatis menghitung Beban = PLN + PV + Discharge - Charge.
-          # Jika nanti meter PZEM beban (ENERGY_ENABLE_LOAD=1) sudah dipasang,
-          # hapus tanda # pada 2 baris di bawah:
-          # entity: sensor.samoto_energy_ihf6200_load_power
-          # override_state: true
+          entity: sensor.samoto_energy_ihf6200_load_power
+          override_state: true
+          secondary_info:
+            entity: sensor.samoto_energy_ihf6200_load_voltage
+            unit_of_measurement: V
+            decimals: 0
   - type: grid
     cards:
     - type: heading
@@ -95,6 +96,9 @@ views:
     cards:
     - type: heading
       heading: Beban inverter IHF6200
+    - type: tile
+      entity: sensor.samoto_energy_ihf6200_load_status
+      name: Status pengukuran
     - type: tile
       entity: sensor.samoto_energy_ihf6200_load_power
       name: Daya aktif
@@ -244,4 +248,4 @@ views:
         {{ state_attr(eid, 'log') or '(Menunggu output serial dari ESP32 Monitor Energi...)' }}
         ```
 
-        *Aman tanpa unlock:* `help`, `status`, `diag`, `pins`, `net`, `mqtt`, `mqtt republish`, `poll`, `autolog`, `grid [addr]`, `pv [addr]`, `scan [grid|pv]`. *Wajib Maintenance Unlock:* `raw`, `pvswap`, `pvburst`, `resetdiag`, `reboot`.
+        *Aman tanpa unlock:* `help`, `status`, `diag`, `pins`, `net`, `mqtt`, `mqtt republish`, `poll`, `autolog`, `grid [addr]`, `load [addr]`, `pv [addr]`, `scan [grid|load|pv]`. *Wajib Maintenance Unlock:* `raw`, `pvswap`, `pvburst`, `resetdiag`, `reboot`.
