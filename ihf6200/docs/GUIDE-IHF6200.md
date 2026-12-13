@@ -10,24 +10,25 @@ Panduan khusus untuk instalasi **Samoto `IHF6200`** (`Device Type: HPVINV02`, `M
 | **Menu Inverter** | `Menu 05 = PYL` | Mengunci polling Pylontech V3.5 `63H → 61H → 62H` (`err=0`) |
 | **Limit 24/7 (`63H`)** | `CVL 53.6 V`, `DVL 46.0 V`, `CCL 90 A`, `DCL 120 A` | `DCL` di-cap di `120 A` sesuai rating `IHF6200` |
 | **Input PV MPPT** | Maks **`500 V DC`** (Vmp optimal `300–400 V DC`) | **Peringatan:** `PZEM-017` hanya berating maks **`300 V DC`**! |
-| **MQTT Bridge** | Client `shoto_ihf6200_esp32`, prefix `shoto_bridge/ihf6200` | `215` entitas MQTT Discovery pada `v3.4.0` |
-| **MQTT Monitor Energi** | Client `samoto-energy-ihf6200`, prefix `samoto_energy/ihf6200` | `grid` (PLN), `load` (Beban AC OUT), `pv` (PV), `console` (`v2.3.0`) |
+| **MQTT Bridge** | Client `shoto_ihf6200_esp32`, prefix `shoto_bridge/ihf6200` | `220` entitas MQTT Discovery pada `v3.6.0` (+ Display SOC OLED `0.96"` I2C `SDA21/SCL22`) |
+| **MQTT Monitor Energi** | Client `samoto-energy-ihf6200`, prefix `samoto_energy/ihf6200` | `grid` (PLN `RX17/TX16`), `load` (Beban AC OUT `RX33/TX32`, aktif default `v2.4.1`), `pv` (PV), `console` |
 
 ## 2. Komisioning ESP32 A (Bridge)
 
 1. Rakit sesuai [ihf6200-bridge.svg](diagrams/ihf6200-bridge.svg) (Samoto Pin 2=`A+`, Pin 1=`B−`; Shoto Pin 1=`A+`, Pin 2=`B−`).
 2. Pastikan `ihf6200/firmware/shoto_samoto_bridge_ihf6200/secrets.h` sudah terisi Wi-Fi 2.4 GHz & Mosquitto.
-3. Buka [shoto_samoto_bridge_ihf6200.ino](../firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload.
-4. Di Serial Monitor `115200 baud`, cocokkan versi `v3.4.0`, profil `Inverter=IHF6200`, serta nilai `PollPacks=3` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `params all`. Pastikan `PYL_FULL` & `3/4 packs ONLINE`.
+3. *(Opsional)* Jika memakai modul **0.96-inch I2C OLED (`SSD1306 128×64`, `0x3C`)**, sambungkan `VCC → 3V3`, `GND → GND`, `SDA → GPIO21`, `SCL → GPIO22` (`OLED_SDA_PIN/OLED_SCL_PIN` di `config.h`) untuk menampilkan SOC baterai ukuran maksimal memenuhi seluruh layar (tetap aman no-op bila OLED tidak terpasang).
+4. Buka [shoto_samoto_bridge_ihf6200.ino](../firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) di Arduino IDE (`ESP32 Dev Module`, `DIO`, `40 MHz`, `115200`), lalu Upload.
+5. Di Serial Monitor `115200 baud`, cocokkan versi `v3.6.0`, profil `Inverter=IHF6200`, serta nilai `PollPacks=3` pada konfigurasi bawaan. `MaxChargeSOC` menampilkan batas aktif, dengan nilai awal `99%`. Lanjutkan uji dengan `status`, `diag`, `packs`, `cells`, `params all`. Pastikan `PYL_FULL` & `3/4 packs ONLINE`.
 
 ## 3. Komisioning ESP32 B (Monitor Energi PV + PLN + Beban AC OUT)
 
 1. Salin `energy_local.example.h` menjadi `energy_local.h` di folder `ihf6200/firmware/samoto_energy_monitor_ihf6200/` (biarkan kedua baris `#define ENERGY_SITE_*` tetap dikomentari; set `#define ENERGY_ENABLE_LOAD 1` bila meter beban AC OUT terpasang).
-2. **PLN (`PZEM-004T V3.0`, tanpa BSS138 — wiring aktual):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO17 (TX1)`, `TX PZEM ↔ GPIO16 (RX1)`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, dan `N ↔ −220 V` (AC `220 V` wajib aktif agar MCU ukur menyala). Lihat [ihf6200-pzem-004t-pln.svg](diagrams/ihf6200-pzem-004t-pln.svg).
-3. **Beban Inverter AC OUT (`PZEM-004T V3.0 #2`, tanpa isolator / BSS138 — `UART1 MUX`):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO33 (TX1 MUX)`, `TX PZEM ↔ GPIO32 (RX1 MUX)`, `CT 100 A ↔ L (AC OUT)`, `L ↔ +220 V AC OUT`, dan `N ↔ −220 V AC OUT`. Firmware `v2.3.0` men-mux `UART1` bergantian dengan PLN sambil menahan pin TX idle HIGH tanpa memutus USB `UART0`. Lihat [ihf6200-pzem-004t-load.svg](diagrams/ihf6200-pzem-004t-load.svg).
+2. **PLN (`PZEM-004T V3.0`, tanpa BSS138 — wiring aktual):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO16 (TX1)`, `TX PZEM ↔ GPIO17 (RX1)`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, dan `N ↔ −220 V` (AC `220 V` wajib aktif agar MCU ukur menyala). Lihat [ihf6200-pzem-004t-pln.svg](diagrams/ihf6200-pzem-004t-pln.svg).
+3. **Beban Inverter AC OUT (`PZEM-004T V3.0 #2`, tanpa isolator / BSS138 — `UART1 MUX`):** Hubungkan langsung `5V ↔ 5V`, `GND ↔ GND`, `RX PZEM ↔ GPIO32 (TX1 MUX)`, `TX PZEM ↔ GPIO33 (RX1 MUX)`, `CT 100 A ↔ L (AC OUT)`, `L ↔ +220 V AC OUT`, dan `N ↔ −220 V AC OUT`. Firmware `v2.4.1` men-mux `UART1` via `Serial1.setPins()` bergantian dengan PLN sambil menahan pin TX idle (`16 / 32`) HIGH tanpa memutus USB `UART0`. Lihat [ihf6200-pzem-004t-load.svg](diagrams/ihf6200-pzem-004t-load.svg).
 4. **PV (`PZEM-017` ↔ `XY-K485` ↔ `ESP32 B`):** `XY-K485` terhubung **`RX ↔ GPIO18 (TX2)`**, **`TX ↔ GPIO19 (RX2)`**, `VCC ↔ 3.3V/5V`, `GND ↔ GND` (`ENERGY_PV_DE_PIN = -1`, `ENERGY_PV_RX = 19`, `ENERGY_PV_TX = 18`); sisi meter `PZEM-017` terhubung `A ↔ A+`, `B ↔ B−`, `5V ↔ +5V (adaptor eksternal)`, `GND ↔ −GND (adaptor eksternal)`, dan `SHUNT ↔ PV` sesuai standar PZEM-017. Lihat [ihf6200-pzem-017-bench-xy-k485.svg](diagrams/ihf6200-pzem-017-bench-xy-k485.svg). Untuk panel PV permanen, verifikasi **`Voc` dingin `< 300 V DC`** dan pakai RS485 terisolasi sesuai [ihf6200-pzem-017-pv.svg](diagrams/ihf6200-pzem-017-pv.svg).
-5. Buka [samoto_energy_monitor_ihf6200.ino](../firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino), Upload via USB untuk instalasi awal (`v2.3.0` non-blocking Serial CLI, `UART1 MUX`, Serial Monitor HA, & polling `2 detik`), lalu buka Serial Monitor `115200 baud` (upload berikutnya bisa lewat **OTA** port jaringan `samoto-energy-ihf6200 at <IP>` di Arduino IDE atau `pio run -e energy_ihf6200_ota -t upload`; isi `ENERGY_OTA_PASSWORD` di `energy_local.h` bila ingin proteksi sandi).
-6. Jalankan CLI diagnosa: `help`, `pins`, `grid`, `load`, `pv`, `scan`, `diag`, `raw`.
+5. Buka [samoto_energy_monitor_ihf6200.ino](../firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino), Upload via USB untuk instalasi awal (`v2.4.1` non-blocking Serial CLI, `UART1 MUX` `RX17/TX16` & `RX33/TX32`, Serial Monitor HA, & polling `2 detik`), lalu buka Serial Monitor `115200 baud` (upload berikutnya bisa lewat **OTA** port jaringan `samoto-energy-ihf6200 at <IP>` di Arduino IDE atau `pio run -e energy_ihf6200_ota -t upload`; isi `ENERGY_OTA_PASSWORD` di `energy_local.h` bila ingin proteksi sandi).
+6. Jalankan CLI diagnosa: `help`, `pins`, `grid`, `gridswap`, `gridburst`, `load`, `loadpoll`, `loaddbg`, `loadswap`, `loadburst`, `pv`, `scan`, `diag`, `raw`.
 
 ## 4. Pemasangan di Home Assistant
 

@@ -124,6 +124,18 @@
   #define HA_MAINT_UNLOCK_TIMEOUT_MS 300000UL
 #endif
 
+// 7. DISPLAY OLED 0.96" I2C (SSD1306 128x64, SOC Baterai Ukuran Maksimal):
+//    - ENABLE_OLED_SOC = 1 -> Tampilkan persentase SOC baterai ukuran penuh (aman & no-op bila OLED tidak terpasang)
+#ifndef ENABLE_OLED_SOC
+  #define ENABLE_OLED_SOC            1
+#endif
+#ifndef OLED_I2C_ADDR
+  #define OLED_I2C_ADDR              0x3C
+#endif
+#ifndef OLED_REFRESH_MS
+  #define OLED_REFRESH_MS            500UL
+#endif
+
 // -------------------- Pemetaan Pin Hardware (otomatis) --------------------
 #ifdef BOARD_WAVESHARE_S3
   #define BAT_UART_NUM       1
@@ -134,6 +146,12 @@
   #define INV_TX_PIN         1    // SH1.0 eksternal (auto-direction, tanpa DE/RE)
   #define INV_RX_PIN         2
   #define INV_DE_PIN         -1
+  #ifndef OLED_SDA_PIN
+    #define OLED_SDA_PIN     8
+  #endif
+  #ifndef OLED_SCL_PIN
+    #define OLED_SCL_PIN     9
+  #endif
 #else
   // Default: ESP32 DevKit WROOM-32 + 2x XY-K485 (atau 2x Waveshare TTL-RS485 (C))
   #define BAT_UART_NUM       2
@@ -144,4 +162,10 @@
   #define INV_TX_PIN         26
   #define INV_RX_PIN         27
   #define INV_DE_PIN         -1
+  #ifndef OLED_SDA_PIN
+    #define OLED_SDA_PIN     21   // Hardware I2C SDA standar ESP32 WROOM-32
+  #endif
+  #ifndef OLED_SCL_PIN
+    #define OLED_SCL_PIN     22   // Hardware I2C SCL standar ESP32 WROOM-32
+  #endif
 #endif

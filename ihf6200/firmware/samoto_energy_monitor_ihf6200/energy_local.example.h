@@ -12,14 +12,13 @@
 #define ENERGY_MQTT_USER ""
 #define ENERGY_MQTT_PASSWORD ""
 
-// Mulai komisioning lewat USB dengan semua meter nonaktif.
-// Untuk mengaktifkan meter Beban Inverter (PZEM-004T tanpa isolator/BSS138 di RX=GPIO32, TX=GPIO33),
-// ubah ENERGY_ENABLE_LOAD ke 1 di energy_local.h.
+// Meter beban AC OUT (PZEM-004T tanpa isolator/BSS138 di RX=GPIO33, TX=GPIO32) aktif secara default.
+// PLN: RX=GPIO17, TX=GPIO16. Mulai komisioning PLN & PV dari 0 terlebih dahulu bila meter belum terpasang.
 #ifndef ENERGY_ENABLE_GRID
 #define ENERGY_ENABLE_GRID 0
 #endif
 #ifndef ENERGY_ENABLE_LOAD
-#define ENERGY_ENABLE_LOAD 0
+#define ENERGY_ENABLE_LOAD 1
 #endif
 
 // Isi Voc desain maksimum pada suhu terendah setelah instalasi disetujui teknisi.
@@ -53,5 +52,5 @@
 #endif
 
 // Set 1 untuk debug PZEM di Serial Monitor (115200 baud) tanpa Wi-Fi/MQTT/HA.
-// Catatan: Serial CLI (help, status, diag, grid, pv, scan, raw, pins) tetap aktif pada mode 0 maupun 1.
+// Catatan: Serial CLI (help, status, diag, grid, load, loadpoll, loaddbg, pv, scan, raw, pins) tetap aktif pada mode 0 maupun 1.
 // #define ENERGY_DEBUG_SERIAL_ONLY 1

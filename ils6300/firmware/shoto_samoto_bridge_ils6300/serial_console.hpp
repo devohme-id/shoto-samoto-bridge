@@ -363,6 +363,8 @@ inline ConsoleCmdVerdict classify_energy_serial_command(
         console_detail::eq_str(cmd, len, "mqtt") ||
         console_detail::eq_str(cmd, len, "mqtt republish") ||
         console_detail::eq_str(cmd, len, "poll") ||
+        console_detail::eq_str(cmd, len, "loadpoll") ||
+        console_detail::eq_str(cmd, len, "loaddbg") ||
         console_detail::eq_str(cmd, len, "autolog") ||
         console_detail::eq_str(cmd, len, "scan") ||
         console_detail::eq_str(cmd, len, "scan grid") ||
@@ -392,8 +394,12 @@ inline ConsoleCmdVerdict classify_energy_serial_command(
             ? CONSOLE_CMD_ALLOWED : CONSOLE_CMD_INVALID;
     }
     if (console_detail::eq_str(cmd, len, "raw") ||
+        console_detail::eq_str(cmd, len, "gridswap") ||
+        console_detail::eq_str(cmd, len, "gridburst") ||
         console_detail::eq_str(cmd, len, "pvswap") ||
         console_detail::eq_str(cmd, len, "pvburst") ||
+        console_detail::eq_str(cmd, len, "loadswap") ||
+        console_detail::eq_str(cmd, len, "loadburst") ||
         console_detail::eq_str(cmd, len, "resetdiag") ||
         console_detail::eq_str(cmd, len, "reboot")) {
         return maint_unlocked ? CONSOLE_CMD_ALLOWED : CONSOLE_CMD_NEEDS_UNLOCK;

@@ -160,7 +160,7 @@ int main() {
 
         EnergyHaActionCmd act{};
         for (const char* safe_cmd : {"help", "status", "diag", "pins", "net", "mqtt", "mqtt republish",
-                                     "poll", "autolog", "grid", "grid 1", "grid 0xF8", "load",
+                                     "poll", "loadpoll", "loaddbg", "autolog", "grid", "grid 1", "grid 0xF8", "load",
                                      "load 1", "load 0xF8", "pv", "pv 2", "scan", "scan grid",
                                      "scan load", "scan pv"}) {
             assert(parse_energy_ha_command("serial_cmd", safe_cmd, false, act));
@@ -171,7 +171,7 @@ int main() {
         assert(parse_energy_ha_command("maint_unlock", "ON", false, act));
         assert(act.type == ENERGY_ACT_SET_MAINT_UNLOCK && act.bool_val);
 
-        for (const char* locked_cmd : {"raw", "pvswap", "pvburst", "resetdiag", "reboot"}) {
+        for (const char* locked_cmd : {"raw", "gridswap", "gridburst", "pvswap", "pvburst", "loadswap", "loadburst", "resetdiag", "reboot"}) {
             assert(!parse_energy_ha_command("serial_cmd", locked_cmd, false, act));
             assert(act.type == ENERGY_ACT_DENIED_LOCKED);
             assert(parse_energy_ha_command("serial_cmd", locked_cmd, true, act));

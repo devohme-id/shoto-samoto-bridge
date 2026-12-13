@@ -1,4 +1,5 @@
 #include "../ihf6200/firmware/shoto_samoto_bridge_ihf6200/bridge_protocols.hpp"
+#include "../ihf6200/firmware/shoto_samoto_bridge_ihf6200/oled_soc_display.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -1313,6 +1314,71 @@ int main() {
         }
     }
 
-    std::cout << "ALL 14 C++17 bridge protocol & safety suites PASS\n";
+    // 15. OLED 0.96-inch (SSD1306 128x64) Battery SOC giant-character rendering
+    {
+        char txt[8];
+        assert(oled_soc::format_soc_text(false, 79.0f, txt, sizeof(txt)) == 3u && std::strcmp(txt, "--%") == 0);
+        assert(oled_soc::format_soc_text(true, NAN, txt, sizeof(txt)) == 3u && std::strcmp(txt, "--%") == 0);
+        assert(oled_soc::format_soc_text(true, -5.0f, txt, sizeof(txt)) == 2u && std::strcmp(txt, "0%") == 0);
+        assert(oled_soc::format_soc_text(true, 78.4f, txt, sizeof(txt)) == 3u && std::strcmp(txt, "78%") == 0);
+        assert(oled_soc::format_soc_text(true, 78.6f, txt, sizeof(txt)) == 3u && std::strcmp(txt, "79%") == 0);
+        assert(oled_soc::format_soc_text(true, 99.6f, txt, sizeof(txt)) == 4u && std::strcmp(txt, "100%") == 0);
+        assert(oled_soc::format_soc_text(true, 120.0f, txt, sizeof(txt)) == 4u && std::strcmp(txt, "100%") == 0);
+
+        auto measure_bounds = [](const oled_soc::SocFramebuffer& fb, int& min_x, int& max_x, int& min_y, int& max_y, int& lit) {
+            min_x = oled_soc::kWidth;
+            max_x = -1;
+            min_y = oled_soc::kHeight;
+            max_y = -1;
+            lit = 0;
+            for (int y = 0; y < oled_soc::kHeight; ++y) {
+                for (int x = 0; x < oled_soc::kWidth; ++x) {
+                    if (fb.getPixel(x, y)) {
+                        if (x < min_x) min_x = x;
+                        if (x > max_x) max_x = x;
+                        if (y < min_y) min_y = y;
+                        if (y > max_y) max_y = y;
+                        ++lit;
+                    }
+                }
+            }
+        };
+
+        oled_soc::SocFramebuffer fb{};
+        int min_x = 0, max_x = 0, min_y = 0, max_y = 0, lit = 0;
+
+        oled_soc::render_soc_screen(false, 0.0f, fb);
+        measure_bounds(fb, min_x, max_x, min_y, max_y, lit);
+        assert(min_x >= 1 && max_x <= 126 && (max_x - min_x + 1) >= 120);
+        assert(min_y >= 1 && max_y <= 62 && (max_y - min_y + 1) >= 58);
+
+        oled_soc::render_soc_screen(true, 8.0f, fb);
+        measure_bounds(fb, min_x, max_x, min_y, max_y, lit);
+        assert(min_x >= 1 && max_x <= 126 && (max_x - min_x + 1) >= 112);
+        assert(min_y == 1 && max_y == 62);
+
+        oled_soc::render_soc_screen(true, 79.0f, fb);
+        measure_bounds(fb, min_x, max_x, min_y, max_y, lit);
+        assert(min_x == 2 && max_x >= 122 && max_x <= 126);
+        assert(min_y == 1 && max_y == 62);
+
+        oled_soc::render_soc_screen(true, 100.0f, fb);
+        measure_bounds(fb, min_x, max_x, min_y, max_y, lit);
+        assert(min_x >= 1 && max_x <= 127 && (max_x - min_x + 1) >= 122);
+        assert(min_y == 1 && max_y == 62);
+
+        // Ensure every digit 0..9 produces a distinct 128x64 framebuffer.
+        oled_soc::SocFramebuffer digit_fbs[10]{};
+        for (int d = 0; d < 10; ++d) {
+            oled_soc::render_soc_screen(true, static_cast<float>(d), digit_fbs[d]);
+            measure_bounds(digit_fbs[d], min_x, max_x, min_y, max_y, lit);
+            assert(min_y == 1 && max_y == 62 && lit > 900);
+            for (int prev = 0; prev < d; ++prev) {
+                assert(std::memcmp(digit_fbs[d].buf, digit_fbs[prev].buf, oled_soc::kBufferBytes) != 0);
+            }
+        }
+    }
+
+    std::cout << "ALL 15 C++17 bridge protocol, safety & OLED SOC suites PASS\n";
     return 0;
 }

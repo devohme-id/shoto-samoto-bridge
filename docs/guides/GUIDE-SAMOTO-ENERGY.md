@@ -2,7 +2,7 @@
 
 Instalasi memakai **dua ESP32 terpisah per inverter**:
 - **ESP32 A (`shoto_samoto_bridge`):** komunikasi BMS Shoto (`UART2` GPIO17/16) dan inverter Samoto (`UART1` GPIO26/27). **Tidak disentuh** agar proteksi baterai fail-closed tetap terisolasi.
-- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX19/TX18, `XY-K485` dengan `RX ↔ GPIO18 (TX2)`, `TX ↔ GPIO19 (RX2)`, `VCC ↔ 3.3V/5V`, `GND ↔ GND`, `A ↔ A+`, `B ↔ B−`, `5V/GND` PZEM-017 dari adaptor `5 V` eksternal, `SHUNT ↔ PV` standar PZEM-017, `9600 8N2`, `ENERGY_REPLY_TIMEOUT_MS = 600`), **2. Source PLN (`PZEM-004T V3.0` #1)** melalui `UART1` langsung **tanpa BSS138** (`5V ↔ 5V`, `GND ↔ GND`, `RX ↔ GPIO17`, `TX ↔ GPIO16`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, `N ↔ −220 V`, `9600 8N1`), dan **3. Beban Inverter AC OUT (`PZEM-004T V3.0` #2)** melalui **`UART1 MUX`** langsung **tanpa isolator / BSS138** (`5V ↔ 5V`, `GND ↔ GND`, `RX ↔ GPIO33`, `TX ↔ GPIO32`, `CT ↔ L (AC OUT)`, `L ↔ +220 V AC OUT`, `N ↔ −220 V AC OUT`, `9600 8N1`). Sejak `v2.3.0`, `UART1` dimultipleks non-blocking (`selectUart1()`) dengan pin TX idle ditahan `OUTPUT HIGH` sehingga `UART0` (USB Serial `115200` + HA Serial Monitor) tetap utuh, dan firmware juga menambahkan pembuangan noise turnaround RS485 `2 ms` serta jeda `200 ms` antara request `0x03` shunt dan `0x04` PV pada PZEM-017.
+- **ESP32 B (`samoto_energy_monitor`):** membaca **1. PV Solar Panel (`PZEM-017`)** melalui RS485 (`UART2` RX19/TX18, `XY-K485` dengan `RX ↔ GPIO18 (TX2)`, `TX ↔ GPIO19 (RX2)`, `VCC ↔ 3.3V/5V`, `GND ↔ GND`, `A ↔ A+`, `B ↔ B−`, `5V/GND` PZEM-017 dari adaptor `5 V` eksternal, `SHUNT ↔ PV` standar PZEM-017, `9600 8N2`, `ENERGY_REPLY_TIMEOUT_MS = 600`), **2. Source PLN (`PZEM-004T V3.0` #1)** melalui `UART1` langsung **tanpa BSS138** (`5V ↔ 5V`, `GND ↔ GND`, `PZEM RX ↔ GPIO16 (TX1)`, `PZEM TX ↔ GPIO17 (RX1)`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, `N ↔ −220 V`, `9600 8N1`), dan **3. Beban Inverter AC OUT (`PZEM-004T V3.0` #2)** melalui **`UART1 MUX`** langsung **tanpa isolator / BSS138** (`5V ↔ 5V`, `GND ↔ GND`, `PZEM RX ↔ GPIO32 (TX1 MUX)`, `PZEM TX ↔ GPIO33 (RX1 MUX)`, `CT ↔ L (AC OUT)`, `L ↔ +220 V AC OUT`, `N ↔ −220 V AC OUT`, `9600 8N1`). Sejak `v2.4.1`, default pin `ENERGY_GRID_RX=17 / TX=16` dan `ENERGY_LOAD_RX=33 / TX=32` selaras 1:1 dengan wiring aktual `TX PZEM ↔ GPIO17/33` & `RX PZEM ↔ GPIO16/32`, `UART1` dimultipleks non-blocking (`selectUart1()` memakai `Serial1.setPins()`) dengan pin TX idle ditahan `OUTPUT HIGH` sehingga `UART0` (USB Serial `115200` + HA Serial Monitor) tetap utuh, dan firmware juga menambahkan pembuangan noise turnaround RS485 `2 ms` serta jeda `200 ms` antara request `0x03` shunt dan `0x04` PV pada PZEM-017.
 
 Home Assistant menggabungkan telemetri keduanya di dashboard energi per inverter. Wiring pada kedua model inverter (`IHF6200` dan `ILS6300`) identik, hanya berbeda pada profil firmware.
 
@@ -15,7 +15,8 @@ Berdasarkan audit langsung terhadap perangkat keras yang disiapkan (`1× ESP32`,
    - Header `5V / RX / TX / GND` pada PZEM-004T V3.0 tidak langsung masuk ke MCU, melainkan melalui dua optocoupler (umumnya PC817/EL817) untuk isolasi galvanik dari tegangan AC 220 V.
    - Sisi LED optocoupler jalur `RX` ditarik (*pull-up*) ke pin **`5V`** melalui resistor seri (`~1 kΩ`). Ketika `TX` ESP32 (`GPIO17`) berada dalam kondisi *idle HIGH* sebesar **`3.3 V`** sementara pin VCC PZEM diberi **`5.0 V`**, terdapat selisih tegangan $5.0 - 3.3 = 1.7\text{ V}$ yang **melebihi tegangan maju ($V_f \approx 1.1\text{–}1.2\text{ V}$) LED optocoupler**. Akibatnya LED optocoupler RX terus menyala/bocor saat idle, frame Modbus gagal terbentuk, dan pin `TX` PZEM berpotensi mengalirkan logika **`5 V`** ke `GPIO16` ESP32 (batas aman GPIO ESP32 maks `3.6 V`).
    - Sebaliknya, jika header `5V` PZEM dicoba disuplai `3.3 V` langsung tanpa memodifikasi resistor `R8` di PCB PZEM, tegangan `3.3 V` terlalu mepet untuk menyalakan seri LED indikator (`~1.9 V`) + LED PC817 (`~1.2 V`), sehingga arus optocoupler tidak cukup untuk memicu logika `LOW/HIGH` dengan andal.
-   - **Konfigurasi Aktual (Tanpa BSS138) & Opsi Tambahan:** Wiring aktual menyambungkan langsung **`5V ↔ 5V`**, **`GND ↔ GND`**, **`RX PZEM ↔ GPIO17`**, **`TX PZEM ↔ GPIO16`**, **`SHUNT/CT ↔ L (PLN)`**, **`L ↔ +220 V`**, dan **`N ↔ −220 V`** **tanpa modul BSS138**. Jika di instalasi tertentu terjadi kebocoran optocoupler atau diperlukan proteksi level `3.3 V ↔ 5 V` untuk `GPIO16`, modul **BSS138 4-Channel (`3.3 V ↔ 5 V`)** dapat ditambahkan sebagai opsi.
+   - **Konfigurasi Aktual (Tanpa BSS138) & Opsi Tambahan:** Wiring aktual menghubungkan kabel `PZEM TX ↔ GPIO17` (`ESP32 RX1`) dan `PZEM RX ↔ GPIO16` (`ESP32 TX1`), ditambah `5V ↔ 5V`, `GND ↔ GND`, `SHUNT/CT ↔ L (PLN)`, `L ↔ +220 V`, dan `N ↔ −220 V` **tanpa modul BSS138**. Jika di instalasi tertentu terjadi kebocoran optocoupler atau diperlukan proteksi level `3.3 V ↔ 5 V` untuk `GPIO17`, modul **BSS138 4-Channel (`3.3 V ↔ 5 V`)** dapat ditambahkan sebagai opsi.
+   - *(Temuan Live `v2.4.1`)* Bila polaritas RX/TX tertukar (`ESP32 TX1` tersambung ke `PZEM TX`), hanya **LED TX** di PZEM-004T yang berkedip sementara `RX` optocoupler tidak pernah terpicu (`rx=0/25 detail=timeout`). Gunakan perintah `gridswap` / `loadswap` untuk verifikasi live sebelum mengubah kode.
 2. **Syarat Mutlak Tegangan AC 220 V pada Terminal `L` & `N`:**
    - Pada PZEM-004T V3.0, header `5V/GND` **hanya menyuplai sisi optocoupler komunikasi**, **BUKAN** MCU pengukur (`SD3004`/`STM8`). MCU internal PZEM hanya menyala jika terminal **`L` dan `N` mendapat listrik AC 220 V**. Pengujian di meja hanya dengan kabel USB/5 V tanpa AC 220 V akan selalu menghasilkan `timeout` (`0/25 byte`).
 3. **Bug Firmware Sebelumnya (Sudah Diperbaiki di `v2.0.0`):**
@@ -26,10 +27,10 @@ Berdasarkan audit langsung terhadap perangkat keras yang disiapkan (`1× ESP32`,
 | Komponen | Status | Wajib / Rekomendasi | Alasan Teori & Pengalaman Lapangan |
 |---|---|---|---|
 | `1× ESP32 DevKit WROOM-32` | **Sudah ada** | **Inti** | Berfungsi sebagai **ESP32 B** terpisah (UART1=PLN, UART2=PV, UART0=USB Serial CLI). |
-| `1× PZEM-004T V3.0 100 A + CT` (PLN) + `1× PZEM-004T V3.0 100 A + CT` (Load AC OUT) | **Sudah ada** | **Inti (PLN + Beban AC OUT)** | Mengukur V, A, W, Wh, Hz, PF sisi AC IN PLN (`RX16/TX17`) dan sisi AC OUT Beban Inverter (`RX32/TX33` via `UART1 MUX`, langsung tanpa isolator / BSS138). |
+| `1× PZEM-004T V3.0 100 A + CT` (PLN) + `1× PZEM-004T V3.0 100 A + CT` (Load AC OUT) | **Sudah ada** | **Inti (PLN + Beban AC OUT)** | Mengukur V, A, W, Wh, Hz, PF sisi AC IN PLN (`RX17/TX16`) dan sisi AC OUT Beban Inverter (`RX33/TX32` via `UART1 MUX`, langsung tanpa isolator / BSS138). |
 | `1× PZEM-017 + Shunt 100 A` | **Sudah ada** | **Inti (PV)** | Mengukur V, A, W, Wh DC (maks **300 V DC**, butuh shunt 100 A/75 mV seri di `PV−`). |
 | `1× XY-K485` (+ `1× spare`) | **Sudah ada** | **Inti (Uji Meja PV)** | Dipakai untuk `UART2` ↔ RS485 `PZEM-017` di uji meja (`GPIO23` kosong). Spare dapat disimpan untuk cadangan atau opsi kabel PLN jarak jauh. |
-| **`1× BSS138 4-ch Level Shifter (3.3 V ↔ 5 V)`** | **Tidak dipakai (Opsional)** | **Opsional** | Wiring aktual menghubungkan `5V/GND/RX17/TX16` langsung **tanpa BSS138**; BSS138 hanya sebagai opsi tambahan proteksi/isolasi level `3.3 V ↔ 5 V` untuk `GPIO16`. |
+| **`1× BSS138 4-ch Level Shifter (3.3 V ↔ 5 V)`** | **Tidak dipakai (Opsional)** | **Opsional** | Wiring aktual menghubungkan `5V/GND/RX17/TX16` langsung **tanpa BSS138**; BSS138 hanya sebagai opsi tambahan proteksi/isolasi level `3.3 V ↔ 5 V` untuk `GPIO17`. |
 | **`Catu DC 5 V eksternal (>100 mA)` untuk port RS485 PZEM-017** | **Cek ketersediaan** | **WAJIB** | Port RS485 PZEM-017 bersifat **pasif** (tidak mengeluarkan daya dari sisi PV DC). Tanpa `+5V` / `−GND` dari adaptor eksternal di terminal RS485, transceiver di dalam PZEM-017 mati. |
 | **`Adaptor 5 V 2 A floating` + kabel Micro-USB (bila PV uji < 7 V)** | **Disarankan cek** | **WAJIB saat bench < 7 V** | Catu `5 V` ESP32 B (`VCC` XY-K485 & header `5V` PZEM-004T). Untuk uji meja PZEM-017 dengan sumber DC `< 7 V` (atau tanpa DC), port Micro-USB PZEM-017 wajib diberi 5 V terpisah agar MCU ukur hidup. |
 | **`1× Waveshare TTL TO RS485 (C)` (terisolasi 2500 Vrms)** | **Belum ada** | **Sangat Direkomendasikan (Panel PV 24/7)** | `XY-K485` bersifat *non-isolated*. Pada string PV DC tegangan tinggi (hingga ratusan volt), lonjakan *common-mode* atau gangguan tanah bisa merusak ESP32 lewat kabel data bila tidak diisolasi galvanik. |
@@ -40,7 +41,7 @@ Berdasarkan audit langsung terhadap perangkat keras yang disiapkan (`1× ESP32`,
 
 ## Komisioning bertahap
 
-Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Serial Monitor CLI (`help`, `pins`, `grid`, `load`, `pv`, `scan`, `diag`, `raw`) untuk verifikasi bertahap. Kanal beban AC OUT memakai `GPIO32/33` lewat **`UART1 MUX`** (direct tanpa isolator/BSS138; lihat [Tahap 5](#tahap-5--pasang-dan-uji-pzem-004t-kedua-untuk-beban-ac-out) atau [opsi RS485 terisolasi](#beban-inverter-dengan-satu-xy-k485)).
+Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Serial Monitor CLI (`help`, `pins`, `grid`, `gridswap`, `gridburst`, `load`, `loadpoll`, `loaddbg`, `loadswap`, `loadburst`, `pv`, `scan`, `diag`, `raw`) untuk verifikasi bertahap. Kanal beban AC OUT (`RX33/TX32` lewat **`UART1 MUX`** `Serial1.setPins()`, direct tanpa isolator/BSS138) kini aktif default (`ENERGY_ENABLE_LOAD 1` sejak `v2.4.0`; pin terkalibrasi sejak `v2.4.1`; lihat [Tahap 5](#tahap-5--pasang-dan-uji-pzem-004t-kedua-untuk-beban-ac-out) atau [opsi RS485 terisolasi](#beban-inverter-dengan-satu-xy-k485)).
 
 | Tahap | Sambungan ESP32 | `ENERGY_ENABLE_GRID` | `ENERGY_ENABLE_PV` | `ENERGY_ENABLE_LOAD` |
 |---|---|---:|---:|---:|
@@ -58,8 +59,8 @@ Mulai dengan **ESP32 B monitor dan kabel USB saja** (`115200 baud`). Gunakan Ser
 
    ```text
    [ENERGY] Monitor samoto-energy-ihf6200 prefix=samoto_energy/ihf6200 ...
-   [PZEM] grid disabled UART1 RX=16 TX=17 addr=0xF8
-   [PZEM] load reserved RX=32 TX=33 addr=0xF8
+   [PZEM] grid disabled UART1 RX=17 TX=16 addr=0xF8
+   [PZEM] load enabled UART1 mux RX=33 TX=32 addr=0xF8 poll=2000ms
    [PZEM] pv disabled
    [WiFi] Connected IP=... RSSI=... dBm
    [MQTT] Connected to 192.168.10.250:1883 client=samoto-energy-ihf6200
@@ -126,10 +127,10 @@ Pada malam hari (atau saat MCB PV dimatikan), tegangan panel surya turun di bawa
 2. Pada sisi data **wiring aktual (tanpa BSS138)**, hubungkan langsung `PZEM-004T ↔ ESP32`:
    - `5V` PZEM ↔ `5V` ESP32
    - `GND` PZEM ↔ `GND` ESP32
-   - `RX` PZEM ↔ `GPIO17` (`TX1` ESP32)
-   - `TX` PZEM ↔ `GPIO16` (`RX1` ESP32)
-   - *(Opsional)* Modul **BSS138 Level Shifter (`3.3 V ↔ 5 V`)** dapat ditambahkan jika ingin membatasi tegangan logika ke `GPIO16`. **Dilarang** menyambung terminal `A+/B−` XY-K485 ke header TTL PZEM-004T.
-3. Anda dapat mengetes langsung via Serial CLI **`grid`** atau **`scan grid`** di `115200 baud` tanpa menunggu Wi-Fi/MQTT. Untuk publish otomatis ke HA, set `ENERGY_ENABLE_GRID 1`, pertahankan setelan PV yang lulus, biarkan `ENERGY_ENABLE_LOAD 0`, lalu upload ulang. Cek log boot `grid enabled UART1 RX=16 TX=17` dan cari `"ok":true` di log maupun topik `samoto_energy/<site>/grid`.
+   - `RX` PZEM ↔ `GPIO16` (`TX1` ESP32)
+   - `TX` PZEM ↔ `GPIO17` (`RX1` ESP32)
+   - *(Opsional)* Modul **BSS138 Level Shifter (`3.3 V ↔ 5 V`)** dapat ditambahkan jika ingin membatasi tegangan logika ke `GPIO17`. **Dilarang** menyambung terminal `A+/B−` XY-K485 ke header TTL PZEM-004T.
+3. Anda dapat mengetes langsung via Serial CLI **`grid`**, **`gridburst`**, **`gridswap`**, atau **`scan grid`** di `115200 baud` tanpa menunggu Wi-Fi/MQTT. Untuk publish otomatis ke HA, set `ENERGY_ENABLE_GRID 1`, pertahankan setelan PV yang lulus, lalu upload ulang. Cek log boot `grid enabled UART1 RX=17 TX=16` dan cari `"ok":true` di log maupun topik `samoto_energy/<site>/grid`.
 4. Bandingkan `V` dan `Hz` dengan acuan pada titik yang sama. Dalam kondisi konsumsi wajar, cek `A`, `W`, `PF`, dan kenaikan total `kWh` PLN. Cek juga pembaruan PV tetap masuk. Di HA, pilih sensor total `kWh` PLN dan PV sebagai sumber **Energy Dashboard** setelah keduanya tervalidasi. [Energy Dashboard Home Assistant](https://www.home-assistant.io/docs/energy/)
 
 **Lulus tahap 4** jika PLN dan PV sama-sama melaporkan nilai valid dan dashboard memperbarui kedua kanal.
@@ -140,15 +141,15 @@ Pada malam hari (atau saat MCB PV dimatikan), tegangan panel surya turun di bawa
 2. Hubungkan langsung sisi TTL **tanpa isolator & tanpa BSS138** ke **`UART1 MUX` ESP32 B**:
    - `5V` PZEM ↔ `5V` ESP32
    - `GND` PZEM ↔ `GND` ESP32
-   - `RX` PZEM ↔ `GPIO33` (`TX1 MUX` ESP32)
-   - `TX` PZEM ↔ `GPIO32` (`RX1 MUX` ESP32)
-3. Uji baca langsung via Serial Monitor atau View 3 HA dengan **`load`** atau **`scan load`**. Untuk mengaktifkan polling periodik & MQTT (`samoto_energy/<site>/load`), set **`#define ENERGY_ENABLE_LOAD 1`** di `energy_local.h` lokal (biarkan `#define ENERGY_ENABLE_LOAD 0` pada `energy_local.example.h`), lalu upload. Cek log `[PZEM] load enabled UART1-MUX RX=32 TX=33 addr=0xF8` dan status **`Aktif`** di `sensor.samoto_energy_<site>_load_status`.
+   - `RX` PZEM ↔ `GPIO32` (`TX1 MUX` ESP32)
+   - `TX` PZEM ↔ `GPIO33` (`RX1 MUX` ESP32)
+3. Uji baca langsung via Serial Monitor atau View 3 HA dengan **`load`**, **`loadpoll`**, **`loaddbg`**, **`loadburst`**, **`loadswap`**, atau **`scan load`**. Kanal beban aktif default (**`#define ENERGY_ENABLE_LOAD 1`** sejak `v2.4.0`). Cek log `[PZEM] load enabled UART1 mux RX=33 TX=32 addr=0xF8` dan status **`Aktif`** di `sensor.samoto_energy_<site>_load_status`.
 4. Di dashboard Energi HA (`samoto_energy_{ihf6200,ils6300}_dashboard.yaml`), kartu `custom:power-flow-card-plus` (`entities.home`) sudah membaca langsung `sensor.samoto_energy_<site>_load_power` (`override_state: true`) dengan info sekunder tegangan beban (`load_voltage`).
 
 Jika Serial Monitor menunjukkan `grid enabled` dan `rx=0/25 detail=timeout`:
 1. Jalankan perintah **`diag`** dan **`grid`** (yang mencetak `[RAW TX]` dan `[RAW RX]`).
 2. Pastikan terminal **`L` dan `N` PZEM-004T benar-benar mendapat tegangan AC 220 V** (`L ↔ +220 V`, `N ↔ −220 V`, karena memberi `5 V` di header TTL saja tidak menghidupkan MCU ukur PZEM).
-3. Cek sambungan aktual `5V ↔ 5V`, `GND ↔ GND`, `GPIO17 (TX1) ↔ RX PZEM`, dan `GPIO16 (RX1) ↔ TX PZEM`.
+3. Cek sambungan aktual `5V ↔ 5V`, `GND ↔ GND`, `GPIO16 (TX1) ↔ RX PZEM`, dan `GPIO17 (RX1) ↔ TX PZEM` (atau uji `gridswap` bila hanya LED TX PZEM yang berkedip).
 4. Bila optocoupler `PC817` mengalami kebocoran tegangan idle (`5.0 − 3.3 = 1.7 V > Vf`), pasang **BSS138 Level Shifter** (`LV=3.3V`, `HV=5V`) di antara `GPIO16/17` dan PZEM-004T. [Batas tegangan GPIO dari Espressif](https://docs.espressif.com/projects/esp-faq/en/latest/hardware-related/hardware-design.html#what-is-the-voltage-tolerance-of-gpios-of-esp-chips)
 
 Jika desain UART memakai GND bersama, satu sumber DC 5 V stabil boleh mencatu ESP32 dan header komunikasi `5V` PZEM (+ pin `HV` BSS138). Gunakan satu jalur catu masuk ke ESP32. Saat USB komputer memberi daya ke ESP32 untuk Serial Monitor, pisahkan VBUS komputer dari keluaran 5 V adaptor eksternal. [Panduan catu ESP32-DevKitC sebagai rujukan](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html#power-supply-options)
@@ -207,8 +208,8 @@ Lembar utama di atas menggambarkan **wiring aktual saat ini**: PLN `PZEM-004T #1
 
 | Titik | Port ESP32 | Pin data | Antarmuka |
 |---|---|---|---|
-| PZEM-004T PLN | UART1 (MUX), 9600 8N1 | RX GPIO16, TX GPIO17, 5V, GND | Direct TTL aktual **tanpa BSS138** (`5V↔5V`, `GND↔GND`, `RX↔17`, `TX↔16`, `SHUNT/CT↔L`) + AC 220 V L/N aktif |
-| PZEM-004T beban AC OUT (aktual) | UART1 (MUX), 9600 8N1 | RX GPIO32, TX GPIO33, 5V, GND | Direct TTL aktual **tanpa isolator / BSS138** (`5V↔5V`, `GND↔GND`, `RX↔33`, `TX↔32`, `CT↔L AC OUT`) + AC 220 V AC OUT aktif (`ENERGY_ENABLE_LOAD 1` di `energy_local.h`) |
+| PZEM-004T PLN | UART1 (MUX), 9600 8N1 | RX GPIO17, TX GPIO16, 5V, GND | Direct TTL aktual **tanpa BSS138** (`5V↔5V`, `GND↔GND`, `TX PZEM↔GPIO17 (RX1)`, `RX PZEM↔GPIO16 (TX1)`, `SHUNT/CT↔L`) + AC 220 V L/N aktif |
+| PZEM-004T beban AC OUT (aktual) | UART1 (MUX), 9600 8N1 | RX GPIO33, TX GPIO32, 5V, GND | Direct TTL aktual **tanpa isolator / BSS138** (`5V↔5V`, `GND↔GND`, `TX PZEM↔GPIO33 (RX1)`, `RX PZEM↔GPIO32 (TX1)`, `CT↔L AC OUT`) + AC 220 V AC OUT aktif (`ENERGY_ENABLE_LOAD 1` default `v2.4.0+`) |
 | PZEM-017 melalui XY-K485, uji meja | UART2, 9600 8N2 | RX GPIO19, TX GPIO18 (`ENERGY_PV_DE_PIN = -1`, GPIO23 kosong) | RS485 half-duplex auto-direction (`RX XY-K485←18`, `TX XY-K485→19`) + catu RS485 `5 V` eksternal |
 | PZEM-017 melalui transceiver manual terisolasi, panel | UART2, 9600 8N2 | RX GPIO19, TX GPIO18, `DE+/RE = GPIO23` (`ENERGY_PV_DE_PIN = 23`) | RS485 terisolasi + catu sisi lapangan terpisah |
 | Serial Monitor | UART0, 115200 8N1 | GPIO3/GPIO1 melalui USB bawaan board | CLI diagnosa interaktif utuh tidak terputus (`help`, `status`, `diag`, `grid`, `load`, `pv`, `scan`, `raw`, `pins`) |
@@ -329,8 +330,14 @@ Buka **Serial Monitor 115200** (akhiran baris Newline / Both NL & CR) pada ESP32
 | `help` | Menampilkan daftar semua perintah CLI dan ringkasan pemakaian. |
 | `status` | Ringkasan profil site, versi, uptime, heap, status Wi-Fi/MQTT, serta metrik & counter `ok/err` untuk `GRID`, `PV`, dan `LOAD`. |
 | `diag` | Diagnosa mendalam per kanal: UART, pin, `DE`, jumlah `timeout`/`crc`/`other`, `rtt_ms`, `age_ms`, kode shunt PV, frame `TX`/`RX` hex terakhir, plus checklist hardware otomatis bila `timeout`. |
-| `grid [addr]` | Uji baca 1× seketika ke **PZEM-004T PLN** (`UART1 MUX`, `RX=16`, `TX=17`, 9600 8N1) beserta frame `[RAW TX]`/`[RAW RX]` hex dan hasil dekode `V/A/W/Wh/Hz/PF/alarm` (bisa dipakai meski `ENERGY_ENABLE_GRID 0`). |
-| `load [addr]` | Uji baca 1× seketika ke **PZEM-004T Beban AC OUT** (`UART1 MUX`, `RX=32`, `TX=33`, 9600 8N1) beserta frame `[RAW TX]`/`[RAW RX]` hex (bisa dipakai meski `ENERGY_ENABLE_LOAD 0`). |
+| `grid [addr]` | Uji baca 1× seketika ke **PZEM-004T PLN** (`UART1 MUX`, `RX=17`, `TX=16`, 9600 8N1) beserta frame `[RAW TX]`/`[RAW RX]` hex dan hasil dekode `V/A/W/Wh/Hz/PF/alarm` (bisa dipakai meski `ENERGY_ENABLE_GRID 0`). |
+| `gridswap` | Menukar pin `RX↔TX` PLN (`GPIO17↔GPIO16`) di software secara live **tanpa melepas solderan**, lalu menguji baca `PLN`. |
+| `gridburst` | Mengirim 25× request *read-only* `AC 0x04` pada kanal **PLN** beruntun untuk memeriksa kabel TX/RX, kedipan LED RX/TX, dan respons meter. |
+| `load [addr]` | Uji baca 1× seketika ke **PZEM-004T Beban AC OUT** (`UART1 MUX`, `RX=33`, `TX=32`, 9600 8N1) beserta frame `[RAW TX]`/`[RAW RX]` hex & `[LOAD DBG]`. |
+| `loadpoll` | Poll **LOAD power** sekarang lewat `UART1 MUX` + publish ke MQTT `samoto_energy/<site>/load` + cetak frame raw & `[LOAD DBG]`. |
+| `loaddbg` | Toggle mode **debug LIVE khusus LOAD power** (`ON`/`OFF`): setiap siklus poll `2000 ms` mencetak `[RAW TX]`/`[RAW RX]` + `[LOAD DBG]` tanpa membanjiri kanal GRID/PV. |
+| `loadswap` | Menukar pin `RX↔TX` LOAD (`GPIO33↔GPIO32`) di software secara live **tanpa melepas solderan**, lalu menguji baca `LOAD`. |
+| `loadburst` | Mengirim 25× request *read-only* `AC 0x04` pada kanal **LOAD** beruntun untuk memeriksa kabel TX/RX, optocoupler `PC817`, dan respons meter. |
 | `pv [addr]` | Uji baca 1× seketika ke **PZEM-017 PV** (`UART2` 9600 8N2) membaca register shunt `0x0003` + telemetri DC (`V/A/W/Wh/ovAlarm/uvAlarm`) beserta `[RAW TX]`/`[RAW RX]` (bisa dipakai meski `ENERGY_ENABLE_PV 0`). |
 | `pvswap` | Menukar pin `RX↔TX` UART2 (`GPIO18↔GPIO19`) di software secara live **tanpa melepas solderan**, lalu menguji baca `PV` (jika berhasil, balikkan urutan `ENERGY_PV_RX`/`ENERGY_PV_TX` di `energy_local.h`). |
 | `pvburst` | Mengirim 25× request *read-only* `PvShunt` beruntun (~1,5 detik) agar kedipan LED `TX` pada `XY-K485` mudah terlihat saat diagnosa. |

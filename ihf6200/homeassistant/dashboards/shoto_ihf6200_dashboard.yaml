@@ -1041,3 +1041,5 @@ views:
               ```
 
               *Aman tanpa unlock:* `help`, `status`, `diag`, `packs`, `cells`, `params`, `params 1..4`, `params all`, `rescan`, `celllog`. *Wajib Maintenance Unlock:* `raw`, `batraw` (`scan` diblokir saat `TBD_BINARY` terkunci anti-`0xAA`).
+
+              *Display OLED Lokal (opsional):* `0.96" I2C SSD1306 (128×64, 0x3C)` pada `SDA=GPIO21 / SCL=GPIO22` (`VCC 3V3`) menampilkan SOC bank ukuran layar penuh (`--%` sebelum telemetri valid).

@@ -59,7 +59,7 @@ static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Seri
 
 namespace {
 
-constexpr char kSwVersion[] = "2.3.0";
+constexpr char kSwVersion[] = "2.4.1";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -76,11 +76,20 @@ uint32_t lastHealthLog = 0;
 bool pollImmediately = true;
 bool rawLog = false;
 bool autoLog = true;
+bool loadDebug = false;
 enum class Uart1Owner : uint8_t { NONE = 0, GRID, LOAD };
 Uart1Owner uart1Owner = Uart1Owner::NONE;
+int8_t uart1RxPin = -1;
+int8_t uart1TxPin = -1;
+bool gridPinsSwapped = false;
+bool loadPinsSwapped = false;
 bool pvUartReady = false;
 bool pvPinsSwapped = false;
 
+inline int8_t activeGridRx() { return gridPinsSwapped ? kGridTx : kGridRx; }
+inline int8_t activeGridTx() { return gridPinsSwapped ? kGridRx : kGridTx; }
+inline int8_t activeLoadRx() { return loadPinsSwapped ? kLoadTx : kLoadRx; }
+inline int8_t activeLoadTx() { return loadPinsSwapped ? kLoadRx : kLoadTx; }
 inline int8_t activePvRx() { return pvPinsSwapped ? kPvTx : kPvRx; }
 inline int8_t activePvTx() { return pvPinsSwapped ? kPvRx : kPvTx; }
 
@@ -275,26 +284,34 @@ void startConsole() {
 }
 
 void selectUart1(Uart1Owner target) {
-    if (uart1Owner == target && Serial1) return;
-    if (uart1Owner == Uart1Owner::GRID) {
-        Serial1.flush();
-        Serial1.end();
-        pinMode(kGridTx, OUTPUT);
-        digitalWrite(kGridTx, HIGH);
-    } else if (uart1Owner == Uart1Owner::LOAD) {
-        Serial1.flush();
-        Serial1.end();
-        pinMode(kLoadTx, OUTPUT);
-        digitalWrite(kLoadTx, HIGH);
+    const int8_t rxPin = (target == Uart1Owner::LOAD) ? activeLoadRx() : activeGridRx();
+    const int8_t txPin = (target == Uart1Owner::LOAD) ? activeLoadTx() : activeGridTx();
+    if (uart1Owner == target && Serial1 && uart1RxPin == rxPin && uart1TxPin == txPin) {
+        return;
     }
-    const int8_t rxPin = (target == Uart1Owner::LOAD) ? kLoadRx : kGridRx;
-    const int8_t txPin = (target == Uart1Owner::LOAD) ? kLoadTx : kGridTx;
-    pinMode(txPin, OUTPUT);
-    digitalWrite(txPin, HIGH);
-    Serial1.begin(kBaud, SERIAL_8N1, rxPin, txPin);
+    const int8_t prevTxPin = uart1TxPin;
+    if (!Serial1) {
+        pinMode(txPin, OUTPUT);
+        digitalWrite(txPin, HIGH);
+        Serial1.begin(kBaud, SERIAL_8N1, rxPin, txPin);
+    } else {
+        Serial1.flush();
+        pinMode(txPin, OUTPUT);
+        digitalWrite(txPin, HIGH);
+        if (!Serial1.setPins(rxPin, txPin)) {
+            Serial1.end();
+            Serial1.begin(kBaud, SERIAL_8N1, rxPin, txPin);
+        }
+    }
+    if (prevTxPin >= 0 && prevTxPin != txPin && prevTxPin != rxPin) {
+        pinMode(prevTxPin, OUTPUT);
+        digitalWrite(prevTxPin, HIGH);
+    }
     delay(2);
     while (Serial1.available()) Serial1.read();
     uart1Owner = target;
+    uart1RxPin = rxPin;
+    uart1TxPin = txPin;
 }
 
 void ensureGridUart() {
@@ -622,11 +639,23 @@ void startPvStage() {
 #endif
 }
 
+void printLoadDebugLine(uint32_t rttMs) {
+    Serial.printf("[LOAD DBG] mux=UART1(RX=%d TX=%d%s) addr=0x%02X rtt=%lums ok=%lu err=%lu last=%s (%s)\n",
+                  activeLoadRx(), activeLoadTx(),
+                  loadPinsSwapped ? " SWAPPED" : "",
+                  static_cast<unsigned>(ENERGY_LOAD_ADDR),
+                  static_cast<unsigned long>(rttMs),
+                  static_cast<unsigned long>(loadDiag.okCount),
+                  static_cast<unsigned long>(loadDiag.errCount),
+                  loadDiag.lastReason, loadDiag.lastDetail);
+}
+
 void startLoadStage() {
 #if ENERGY_ENABLE_LOAD
     ensureLoadUart();
-    if (!beginPzemTx(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, false, pollTx)) {
-        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true);
+    if (!beginPzemTx(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, loadDebug, pollTx)) {
+        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug);
+        if (loadDebug) printLoadDebugLine(pollTx.reply.rttMs);
         startPvStage();
         return;
     }
@@ -668,8 +697,9 @@ void runPollCycle() {
     }
 
     if (pollState == POLL_LOAD_RX) {
-        if (!stepPzemRx(pollTx, false)) return;
-        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true);
+        if (!stepPzemRx(pollTx, loadDebug)) return;
+        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug);
+        if (loadDebug) printLoadDebugLine(pollTx.reply.rttMs);
         startPvStage();
         return;
     }
@@ -955,9 +985,16 @@ void printHelp() {
     Serial.println("  help             : Daftar perintah ini");
     Serial.println("  status           : Ringkasan site, Wi-Fi/MQTT, dan status GRID/PV/LOAD");
     Serial.println("  diag             : Diagnosa rinci counter, RTT, shunt, TX/RX hex & checklist hardware");
-    Serial.println("  grid [addr]      : Uji baca 1x PZEM-004T PLN (UART1 RX16/TX17, 9600 8N1)");
+    Serial.printf("  grid [addr]      : Uji baca 1x PZEM-004T PLN (UART1 RX%d/TX%d, 9600 8N1)\n",
+                  activeGridRx(), activeGridTx());
+    Serial.println("  gridswap         : Tukar RX<->TX PLN (17<->16) di software tanpa lepas solder");
+    Serial.println("  gridburst        : Kirim 25x request read-only PLN untuk cek wiring/RX/TX");
     Serial.printf("  load [addr]      : Uji baca 1x PZEM-004T Beban AC OUT (UART1 mux RX%d/TX%d, 9600 8N1)\n",
-                  kLoadRx, kLoadTx);
+                  activeLoadRx(), activeLoadTx());
+    Serial.println("  loadpoll         : Poll LOAD power sekarang + publish MQTT + tampilkan raw frame");
+    Serial.println("  loaddbg          : Toggle debug LIVE khusus LOAD power ([RAW TX]/[RAW RX] + [LOAD DBG])");
+    Serial.println("  loadswap         : Tukar RX<->TX LOAD (33<->32) di software tanpa lepas solder");
+    Serial.println("  loadburst        : Kirim 25x request read-only LOAD untuk cek wiring/RX/TX");
     Serial.printf("  pv [addr]        : Uji baca 1x PZEM-017 PV (UART2 RX%d/TX%d, 9600 8N2)\n",
                   activePvRx(), activePvTx());
     Serial.println("  pvswap           : Tukar RX<->TX UART2 (18<->19) di software tanpa lepas solder");
@@ -977,8 +1014,9 @@ void printPins() {
     Serial.println("=== PINOUT & HARDWARE WIRING MONITOR ENERGI ===");
     Serial.printf("Profil: %s | DeviceID: %s | Prefix: %s\n", kDeviceName, kDeviceId, kMqttPrefix);
     Serial.printf("1) PLN PZEM-004T V3.0 (UART1 9600 8N1): ESP32 RX=GPIO%d | TX=GPIO%d | addr=0x%02X\n",
-                  kGridRx, kGridTx, static_cast<unsigned>(ENERGY_GRID_ADDR));
-    Serial.println("   Wiring aktual (tanpa BSS138): 5V<->5V, GND<->GND, RX<->GPIO17 (TX1), TX<->GPIO16 (RX1).");
+                  activeGridRx(), activeGridTx(), static_cast<unsigned>(ENERGY_GRID_ADDR));
+    Serial.printf("   Wiring aktual (tanpa BSS138): 5V<->5V, GND<->GND, PZEM RX<->GPIO%d (TX1), PZEM TX<->GPIO%d (RX1).\n",
+                  activeGridTx(), activeGridRx());
     Serial.println("   WAJIB: Terminal L & N meter harus terhubung AC 220V (tanpa AC 220V MCU meter mati = timeout).");
     Serial.printf("2) PV  PZEM-017 (UART2 9600 8N2): ESP32 RX=GPIO%d | TX=GPIO%d | DE=%d (%s) | addr=0x%02X | maxVoc=%uV\n",
                   activePvRx(), activePvTx(), kPvDirection,
@@ -988,10 +1026,10 @@ void printPins() {
     Serial.println("   WAJIB: Port RS485 PZEM-017 perlu catu eksternal 5V (>100mA) di pin 5V/GND!");
     Serial.println("   CATATAN: Uji meja DC <7V butuh micro-USB 5V di PZEM-017. Panel >300V DC dilarang ke PZEM-017.");
     Serial.printf("3) LOAD PZEM-004T V3.0 (UART1 mux 9600 8N1): ESP32 RX=GPIO%d | TX=GPIO%d | addr=0x%02X | enabled=%d\n",
-                  kLoadRx, kLoadTx, static_cast<unsigned>(ENERGY_LOAD_ADDR),
+                  activeLoadRx(), activeLoadTx(), static_cast<unsigned>(ENERGY_LOAD_ADDR),
                   static_cast<int>(ENERGY_ENABLE_LOAD));
-    Serial.printf("   Wiring aktual (tanpa isolator/BSS138): 5V<->5V, GND<->GND, RX<->GPIO%d (TX), TX<->GPIO%d (RX).\n",
-                  kLoadTx, kLoadRx);
+    Serial.printf("   Wiring aktual (tanpa isolator/BSS138): 5V<->5V, GND<->GND, PZEM RX<->GPIO%d (TX), PZEM TX<->GPIO%d (RX).\n",
+                  activeLoadTx(), activeLoadRx());
     Serial.println("   WAJIB: Terminal L & N meter harus terhubung AC 220V AC OUT inverter (tanpa AC 220V MCU meter mati = timeout).");
 }
 
@@ -1027,12 +1065,13 @@ void printNetStatus() {
 
 void printStatus() {
     const uint32_t now = millis();
-    Serial.printf("=== STATUS %s v%s | uptime=%lus | heap=%luB | raw=%s | autolog=%s ===\n",
+    Serial.printf("=== STATUS %s v%s | uptime=%lus | heap=%luB | raw=%s | autolog=%s | loaddbg=%s ===\n",
                   kClientId, kSwVersion,
                   static_cast<unsigned long>(now / 1000UL),
                   static_cast<unsigned long>(ESP.getFreeHeap()),
                   rawLog ? "ON" : "OFF",
-                  autoLog ? "ON" : "OFF");
+                  autoLog ? "ON" : "OFF",
+                  loadDebug ? "ON" : "OFF");
     printNetStatus();
 
     Serial.printf("[GRID PLN] en=%d ok=%lu err=%lu reason=%s (%s)",
@@ -1099,22 +1138,24 @@ void printDiag() {
     char gridInfo[64];
     char loadInfo[64];
     char pvInfo[80];
-    std::snprintf(gridInfo, sizeof(gridInfo), "UART1 9600 8N1 RX=%d TX=%d", kGridRx, kGridTx);
-    std::snprintf(loadInfo, sizeof(loadInfo), "UART1 mux 9600 8N1 RX=%d TX=%d", kLoadRx, kLoadTx);
+    std::snprintf(gridInfo, sizeof(gridInfo), "UART1 9600 8N1 RX=%d TX=%d", activeGridRx(), activeGridTx());
+    std::snprintf(loadInfo, sizeof(loadInfo), "UART1 mux 9600 8N1 RX=%d TX=%d",
+                  activeLoadRx(), activeLoadTx());
     std::snprintf(pvInfo, sizeof(pvInfo), "UART2 9600 8N2 RX=%d TX=%d DE=%d",
                   activePvRx(), activePvTx(), kPvDirection);
 
     printChannelDiag("GRID", gridInfo, gridDiag, now);
     if (gridDiag.timeoutCount > 0 && gridDiag.okCount == 0) {
         Serial.println("  [HINT PLN] Timeout terus! Cek: (1) Wiring 5V<->5V & common GND langsung (tanpa BSS138),");
-        Serial.println("             (2) AC 220V aktif di terminal L/N meter, (3) TX17->RX & RX16<-TX, (4) Baud 9600.");
+        Serial.printf("             (2) AC 220V aktif di terminal L/N meter, (3) TX%d->RX & RX%d<-TX (atau coba 'gridswap'), (4) Baud 9600.\n",
+                      activeGridTx(), activeGridRx());
     }
 
     printChannelDiag("LOAD", loadInfo, loadDiag, now);
     if (loadDiag.timeoutCount > 0 && loadDiag.okCount == 0) {
         Serial.println("  [HINT LOAD] Timeout terus! Cek: (1) Wiring 5V<->5V & common GND langsung (tanpa isolator/BSS138),");
-        Serial.printf("              (2) AC 220V aktif di terminal L/N AC OUT, (3) TX%d->RX & RX%d<-TX, (4) Baud 9600.\n",
-                      kLoadTx, kLoadRx);
+        Serial.printf("              (2) AC 220V aktif di terminal L/N AC OUT, (3) TX%d->RX & RX%d<-TX (atau coba 'loadswap'), (4) Baud 9600.\n",
+                      activeLoadTx(), activeLoadRx());
     }
 
     printChannelDiag("PV", pvInfo, pvDiag, now);
@@ -1133,25 +1174,87 @@ void printDiag() {
 
 void probeGridCli(uint8_t addr) {
     ensureGridUart();
-    Serial.printf("[CLI GRID] Probing PZEM-004T addr=0x%02X (UART1 RX=%d TX=%d 9600 8N1)...\n",
-                  static_cast<unsigned>(addr), kGridRx, kGridTx);
+    Serial.printf("[CLI GRID] Probing PZEM-004T addr=0x%02X (UART1 RX=%d TX=%d%s 9600 8N1)...\n",
+                  static_cast<unsigned>(addr), activeGridRx(), activeGridTx(),
+                  gridPinsSwapped ? " SWAPPED" : "");
     const PzemReply reply = readPzem(Serial1, energy::Read::Ac, addr, -1, &gridDiag, true);
     publishAc(reply, "grid", gridDiag, addr, false, true);
     if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
-        Serial.println("[CHECKLIST PLN] 0 byte masuk -> cek kabel 5V/GND/RX17/TX16 (tanpa BSS138) & AC 220V L/N.");
+        Serial.printf("[CHECKLIST PLN] 0 byte masuk -> cek kabel 5V/GND/RX%d/TX%d (tanpa BSS138), AC 220V L/N, atau coba 'gridswap'.\n",
+                      activeGridRx(), activeGridTx());
     }
+}
+
+void burstGridTest() {
+    ensureGridUart();
+    uint8_t tx[8];
+    energy::buildRequest(energy::Read::Ac, ENERGY_GRID_ADDR, tx);
+    Serial.printf("[CLI GRID BURST] Mengirim 25x read-only AC 0x04 di TX=GPIO%d (RX=GPIO%d%s) -> amati LED/tegangan line!\n",
+                  activeGridTx(), activeGridRx(), gridPinsSwapped ? " SWAPPED" : "");
+    unsigned rxBytes = 0;
+    for (int i = 0; i < 25; ++i) {
+        Serial1.write(tx, sizeof(tx));
+        Serial1.flush();
+        delay(2);
+        while (Serial1.available()) Serial1.read();
+        for (uint32_t wait = millis(); millis() - wait < 50u;) {
+            if (Serial1.available()) {
+                Serial1.read();
+                ++rxBytes;
+            }
+            yieldServices(2);
+        }
+    }
+    Serial.printf("[CLI GRID BURST] Selesai (rxBytes=%u). Jika rxBytes=0, cek AC 220V L/N, 5V/GND, atau ketik 'gridswap'.\n",
+                  rxBytes);
 }
 
 void probeLoadCli(uint8_t addr) {
     ensureLoadUart();
-    Serial.printf("[CLI LOAD] Probing PZEM-004T Beban addr=0x%02X (UART1 mux RX=%d TX=%d 9600 8N1)...\n",
-                  static_cast<unsigned>(addr), kLoadRx, kLoadTx);
+    Serial.printf("[CLI LOAD] Probing PZEM-004T Beban addr=0x%02X (UART1 mux RX=%d TX=%d%s 9600 8N1)...\n",
+                  static_cast<unsigned>(addr), activeLoadRx(), activeLoadTx(),
+                  loadPinsSwapped ? " SWAPPED" : "");
     const PzemReply reply = readPzem(Serial1, energy::Read::Ac, addr, -1, &loadDiag, true);
     publishAc(reply, "load", loadDiag, addr, false, true);
+    printLoadDebugLine(reply.rttMs);
     if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
-        Serial.printf("[CHECKLIST LOAD] 0 byte masuk -> cek kabel 5V/GND/RX%d/TX%d (tanpa isolator/BSS138) & AC 220V L/N AC OUT.\n",
-                      kLoadRx, kLoadTx);
+        Serial.printf("[CHECKLIST LOAD] 0 byte masuk -> cek kabel 5V/GND/RX%d/TX%d (tanpa isolator/BSS138), AC 220V L/N AC OUT, atau coba 'loadswap'.\n",
+                      activeLoadRx(), activeLoadTx());
     }
+}
+
+void pollLoadOnlyNow() {
+    ensureLoadUart();
+    Serial.printf("[LOAD POLL] Poll langsung PZEM-004T Beban addr=0x%02X (UART1 mux RX=%d TX=%d%s)...\n",
+                  static_cast<unsigned>(ENERGY_LOAD_ADDR), activeLoadRx(), activeLoadTx(),
+                  loadPinsSwapped ? " SWAPPED" : "");
+    const PzemReply reply = readPzem(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, true);
+    publishAc(reply, "load", loadDiag, ENERGY_LOAD_ADDR, ENERGY_ENABLE_LOAD != 0, true);
+    printLoadDebugLine(reply.rttMs);
+}
+
+void burstLoadTest() {
+    ensureLoadUart();
+    uint8_t tx[8];
+    energy::buildRequest(energy::Read::Ac, ENERGY_LOAD_ADDR, tx);
+    Serial.printf("[CLI LOAD BURST] Mengirim 25x read-only AC 0x04 di TX=GPIO%d (RX=GPIO%d%s) -> amati LED/tegangan line!\n",
+                  activeLoadTx(), activeLoadRx(), loadPinsSwapped ? " SWAPPED" : "");
+    unsigned rxBytes = 0;
+    for (int i = 0; i < 25; ++i) {
+        Serial1.write(tx, sizeof(tx));
+        Serial1.flush();
+        delay(2);
+        while (Serial1.available()) Serial1.read();
+        for (uint32_t wait = millis(); millis() - wait < 50u;) {
+            if (Serial1.available()) {
+                Serial1.read();
+                ++rxBytes;
+            }
+            yieldServices(2);
+        }
+    }
+    Serial.printf("[CLI LOAD BURST] Selesai (rxBytes=%u). Jika rxBytes=0, cek AC 220V AC OUT, 5V/GND, atau ketik 'loadswap'.\n",
+                  rxBytes);
 }
 
 void probePvCli(uint8_t addr) {
@@ -1201,7 +1304,8 @@ void scanBus(const char* target) {
     };
     if (scanGrid) {
         ensureGridUart();
-        Serial.println("[SCAN GRID] Memindai PZEM-004T UART1 (0xF8, 0x01..0x10)...");
+        Serial.printf("[SCAN GRID] Memindai PZEM-004T UART1 RX=%d TX=%d (0xF8, 0x01..0x10)...\n",
+                      activeGridRx(), activeGridTx());
         unsigned hits = 0;
         for (uint8_t addr : kScanAddrs) {
             const PzemReply r = readPzem(Serial1, energy::Read::Ac, addr, -1, nullptr, false);
@@ -1220,7 +1324,7 @@ void scanBus(const char* target) {
     if (scanLoad) {
         ensureLoadUart();
         Serial.printf("[SCAN LOAD] Memindai PZEM-004T Beban UART1 mux RX=%d TX=%d (0xF8, 0x01..0x10)...\n",
-                      kLoadRx, kLoadTx);
+                      activeLoadRx(), activeLoadTx());
         unsigned hits = 0;
         for (uint8_t addr : kScanAddrs) {
             const PzemReply r = readPzem(Serial1, energy::Read::Ac, addr, -1, nullptr, false);
@@ -1333,6 +1437,18 @@ void executeCliCommand(const char* rawCmd, bool fromHa) {
             yieldServices(1);
             runPollCycle();
         }
+    } else if (std::strcmp(cmd, "loadpoll") == 0) {
+        abortAsyncPoll();
+        pollLoadOnlyNow();
+    } else if (std::strcmp(cmd, "loaddbg") == 0) {
+        loadDebug = !loadDebug;
+        Serial.printf("Serial Monitor LOAD debugging: %s (UART1 mux RX=%d TX=%d%s)\n",
+                      loadDebug ? "ON" : "OFF", activeLoadRx(), activeLoadTx(),
+                      loadPinsSwapped ? " SWAPPED" : "");
+        if (loadDebug) {
+            abortAsyncPoll();
+            pollLoadOnlyNow();
+        }
     } else if (std::strcmp(cmd, "raw") == 0) {
         rawLog = !rawLog;
         Serial.printf("Raw Modbus hex logging: %s\n", rawLog ? "ON" : "OFF");
@@ -1366,6 +1482,21 @@ void executeCliCommand(const char* rawCmd, bool fromHa) {
             abortAsyncPoll();
             probeGridCli(addr);
         }
+    } else if (std::strcmp(cmd, "gridswap") == 0) {
+        if (kGridRx > 33 || kGridTx > 33) {
+            Serial.println("[CLI GRID] Tidak bisa swap: pin RX/TX di atas GPIO33 bersifat input-only.");
+            outcome = "INVALID";
+        } else {
+            abortAsyncPoll();
+            gridPinsSwapped = !gridPinsSwapped;
+            ensureGridUart();
+            Serial.printf("[CLI GRID] Pin UART1 PLN ditukar ke RX=GPIO%d TX=GPIO%d (%s)\n",
+                          activeGridRx(), activeGridTx(), gridPinsSwapped ? "SWAPPED" : "DEFAULT");
+            probeGridCli(ENERGY_GRID_ADDR);
+        }
+    } else if (std::strcmp(cmd, "gridburst") == 0) {
+        abortAsyncPoll();
+        burstGridTest();
     } else if (std::strcmp(cmd, "load") == 0 || std::strncmp(cmd, "load ", 5) == 0) {
         uint8_t addr = ENERGY_LOAD_ADDR;
         const char* arg = std::strlen(cmd) > 5 ? cmd + 5 : "";
@@ -1377,6 +1508,21 @@ void executeCliCommand(const char* rawCmd, bool fromHa) {
             abortAsyncPoll();
             probeLoadCli(addr);
         }
+    } else if (std::strcmp(cmd, "loadswap") == 0) {
+        if (kLoadRx > 33 || kLoadTx > 33) {
+            Serial.println("[CLI LOAD] Tidak bisa swap: pin RX/TX di atas GPIO33 bersifat input-only.");
+            outcome = "INVALID";
+        } else {
+            abortAsyncPoll();
+            loadPinsSwapped = !loadPinsSwapped;
+            ensureLoadUart();
+            Serial.printf("[CLI LOAD] Pin UART1-MUX LOAD ditukar ke RX=GPIO%d TX=GPIO%d (%s)\n",
+                          activeLoadRx(), activeLoadTx(), loadPinsSwapped ? "SWAPPED" : "DEFAULT");
+            probeLoadCli(ENERGY_LOAD_ADDR);
+        }
+    } else if (std::strcmp(cmd, "loadburst") == 0) {
+        abortAsyncPoll();
+        burstLoadTest();
     } else if (std::strcmp(cmd, "pv") == 0 || std::strncmp(cmd, "pv ", 3) == 0) {
         uint8_t addr = ENERGY_PV_ADDR;
         const char* arg = std::strlen(cmd) > 3 ? cmd + 3 : "";
@@ -1504,23 +1650,23 @@ void setup() {
         digitalWrite(kPvDirection, LOW);
     }
     if (ENERGY_ENABLE_GRID) {
-        pinMode(kGridTx, OUTPUT);
-        digitalWrite(kGridTx, HIGH);
+        pinMode(activeGridTx(), OUTPUT);
+        digitalWrite(activeGridTx(), HIGH);
     }
     if (ENERGY_ENABLE_LOAD) {
-        pinMode(kLoadTx, OUTPUT);
-        digitalWrite(kLoadTx, HIGH);
+        pinMode(activeLoadTx(), OUTPUT);
+        digitalWrite(activeLoadTx(), HIGH);
     }
     startConsole();
     delay(250);
     Serial.printf("\n[ENERGY] Monitor %s v%s prefix=%s reset=%d\n",
                   kClientId, kSwVersion, kMqttPrefix, static_cast<int>(esp_reset_reason()));
     Serial.printf("[PZEM] grid %s UART1 RX=%d TX=%d addr=0x%02X\n",
-                  ENERGY_ENABLE_GRID ? "enabled" : "disabled", kGridRx, kGridTx,
+                  ENERGY_ENABLE_GRID ? "enabled" : "disabled", activeGridRx(), activeGridTx(),
                   static_cast<unsigned>(ENERGY_GRID_ADDR));
-    Serial.printf("[PZEM] load %s UART1 mux RX=%d TX=%d addr=0x%02X\n",
-                  ENERGY_ENABLE_LOAD ? "enabled" : "disabled", kLoadRx, kLoadTx,
-                  static_cast<unsigned>(ENERGY_LOAD_ADDR));
+    Serial.printf("[PZEM] load %s UART1 mux RX=%d TX=%d addr=0x%02X poll=%lums\n",
+                  ENERGY_ENABLE_LOAD ? "enabled" : "disabled", activeLoadRx(), activeLoadTx(),
+                  static_cast<unsigned>(ENERGY_LOAD_ADDR), static_cast<unsigned long>(kPollMs));
 #if ENERGY_ENABLE_PV
     Serial.printf("[PZEM] pv UART2 RX=%d TX=%d DE=%d addr=0x%02X design_voc=%uV\n",
                   kPvRx, kPvTx, kPvDirection, static_cast<unsigned>(ENERGY_PV_ADDR),

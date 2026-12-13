@@ -104,6 +104,7 @@ Diagram wiring lengkap telah dipisah khusus per inverter:
 | **ESP32 WROOM-32** | `GPIO27` (`UART1 RX`) | `RXD` *(data keluar modul)* | **XY-K485 #2 (INV)** | Menerima poll dari Samoto |
 | **ESP32 WROOM-32** | `GND` | `GND` | **XY-K485 #2 (INV)** | Referensi logika TTL |
 | **XY-K485 #2 (INV)** | `A+`, `B-` | **JANGAN dipasang dulu!** | **Port BMS Samoto** | **Baru dipasang setelah Fase A03 lulus** |
+| **ESP32 WROOM-32** *(Opsional)* | `3V3`, `GND`, `GPIO21`, `GPIO22` | `VCC`, `GND`, `SDA`, `SCL` | **OLED `0.96"` I2C (`SSD1306 128×64`, `0x3C`)** | Tampilan SOC baterai ukuran penuh layar (`v3.6.0`, no-op bila tidak dipasang) |
 
 > **Catatan Pin `E` pada `XY-K485`:** Pin sekrup `E` adalah *earth/shield*. Untuk kabel jarak pendek meja kerja/rak `< 3 m`, **biarkan kosong (NC)**. Jangan dihubungkan ke negatif baterai.
 

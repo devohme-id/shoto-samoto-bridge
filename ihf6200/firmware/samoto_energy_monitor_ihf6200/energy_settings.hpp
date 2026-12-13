@@ -12,7 +12,7 @@
 #define ENERGY_ENABLE_GRID 0
 #endif
 #ifndef ENERGY_ENABLE_LOAD
-#define ENERGY_ENABLE_LOAD 0
+#define ENERGY_ENABLE_LOAD 1
 #endif
 #ifndef ENERGY_DEBUG_SERIAL_ONLY
 #define ENERGY_DEBUG_SERIAL_ONLY 0
@@ -52,11 +52,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
               ENERGY_PV_ADDR >= 1 && ENERGY_PV_ADDR <= 0xF8,
               "PZEM address must be a unicast address or the single-meter general address");
 
+// PLN PZEM-004T tanpa BSS138 (wiring aktual: 5V<->5V, GND<->GND, PZEM TX<->GPIO17 (RX1), PZEM RX<->GPIO16 (TX1))
 #ifndef ENERGY_GRID_RX
-#define ENERGY_GRID_RX 16
+#define ENERGY_GRID_RX 17
 #endif
 #ifndef ENERGY_GRID_TX
-#define ENERGY_GRID_TX 17
+#define ENERGY_GRID_TX 16
 #endif
 // Solder aktual XY-K485: RX modul <- GPIO18 (TX2 ESP32), TX modul -> GPIO19 (RX2 ESP32)
 #ifndef ENERGY_PV_RX
@@ -69,12 +70,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1
 #endif
-// Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, RX<->GPIO33, TX<->GPIO32)
+// Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, PZEM TX<->GPIO33 (RX1), PZEM RX<->GPIO32 (TX1))
 #ifndef ENERGY_LOAD_RX
-#define ENERGY_LOAD_RX 32
+#define ENERGY_LOAD_RX 33
 #endif
 #ifndef ENERGY_LOAD_TX
-#define ENERGY_LOAD_TX 33
+#define ENERGY_LOAD_TX 32
 #endif
 #ifndef ENERGY_REPLY_TIMEOUT_MS
 #define ENERGY_REPLY_TIMEOUT_MS 600
@@ -109,6 +110,8 @@ static_assert(!(ENERGY_ENABLE_GRID && ENERGY_ENABLE_PV) ||
               (kGridRx != kPvRx && kGridRx != kPvTx && kGridTx != kPvRx && kGridTx != kPvTx &&
                (kPvDirection < 0 || (kPvDirection != kGridRx && kPvDirection != kGridTx))),
               "Grid and PV UART/DE pins must not overlap when both are enabled");
+static_assert(kGridRx != kGridTx && kGridRx >= 0 && kGridRx <= 39 && kGridTx >= 0 && kGridTx <= 33,
+              "GRID RX/TX must be valid distinct ESP32 GPIOs (TX cannot use input-only GPIO34..39)");
 static_assert(kLoadRx != kLoadTx && kLoadRx >= 0 && kLoadRx <= 39 && kLoadTx >= 0 && kLoadTx <= 33,
               "LOAD RX/TX must be valid distinct ESP32 GPIOs (TX cannot use input-only GPIO34..39)");
 static_assert(!(ENERGY_ENABLE_LOAD && ENERGY_ENABLE_GRID) ||

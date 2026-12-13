@@ -209,7 +209,8 @@ class TestHomeAssistantArtifacts(unittest.TestCase):
                                 wrapper.index('#include "config.h"'))
                 self.assertIn('#include "bridge_source.hpp"', wrapper)
                 for name in ("bridge_source.hpp", "config.h", "ha_mqtt_codec.hpp",
-                             "bridge_protocols.hpp", "safety_core.hpp", "serial_console.hpp"):
+                             "bridge_protocols.hpp", "safety_core.hpp",
+                             "serial_console.hpp", "oled_soc_display.hpp"):
                     path = sketch / name
                     self.assertTrue(path.is_file(), path)
                     self.assertFalse(path.is_symlink(), f"{path} must be a real file")
@@ -377,7 +378,8 @@ class TestModelFolderParity(unittest.TestCase):
     meninggalkan inverter lain.
     """
 
-    BRIDGE_FILES = ("bridge_protocols.hpp", "ha_mqtt_codec.hpp", "safety_core.hpp", "serial_console.hpp")
+    BRIDGE_FILES = ("bridge_protocols.hpp", "ha_mqtt_codec.hpp", "safety_core.hpp",
+                    "serial_console.hpp", "oled_soc_display.hpp")
     MONITOR_FILES = ("pzem_protocol.hpp", "energy_settings.hpp", "serial_console.hpp", "energy_console_codec.hpp")
 
     def _pair(self, folder_prefix, name):

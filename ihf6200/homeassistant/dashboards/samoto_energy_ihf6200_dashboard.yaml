@@ -25,7 +25,7 @@ views:
       entities:
         grid:
           entity: sensor.samoto_energy_ihf6200_grid_power
-          name: Power Grid
+          name: Grid Power
           display_zero_state: true
           secondary_info:
             entity: sensor.samoto_energy_ihf6200_grid_voltage
@@ -33,7 +33,7 @@ views:
             decimals: 0
         solar:
           entity: sensor.samoto_energy_ihf6200_pv_power
-          name: PV Panel
+          name: PV Power
           display_zero_state: true
           secondary_info:
             entity: sensor.samoto_energy_ihf6200_pv_voltage
@@ -43,14 +43,14 @@ views:
           entity: sensor.samoto_energy_ihf6200_battery_power
           invert_state: true
           state_of_charge: sensor.samoto_energy_ihf6200_battery_soc
-          name: Baterai
+          name: Battery Power
           display_zero_state: true
           secondary_info:
             entity: sensor.samoto_energy_ihf6200_battery_voltage
             unit_of_measurement: V
             decimals: 1
         home:
-          name: Load
+          name: Load Power
           entity: sensor.samoto_energy_ihf6200_load_power
           override_state: true
           secondary_info:
@@ -151,6 +151,22 @@ views:
         name: PV
       - entity: sensor.samoto_energy_ihf6200_battery_power
         name: Baterai (+ charge / − discharge)
+  - type: grid
+    cards:
+    - type: heading
+      heading: Status & Catatan Monitor Energi IHF6200
+    - type: tile
+      entity: binary_sensor.samoto_energy_ihf6200_connectivity
+      name: Koneksi monitor
+    - type: markdown
+      content: |
+        {% set conn = 'binary_sensor.samoto_energy_ihf6200_connectivity' %}
+        {% set ver = device_attr(conn, 'sw_version') %}
+        **Firmware Monitor Energi:** {{ ver or 'Belum dilaporkan' }}
+        - **PLN (`PZEM-004T #1`):** `UART1 MUX RX=17 / TX=16` langsung tanpa BSS138 (`AC 220 V L/N` wajib aktif).
+        - **Beban (`PZEM-004T #2`):** `UART1 MUX RX=33 / TX=32` langsung tanpa isolator/BSS138 (`entities.home` + `load_voltage`). Jika status `Pembacaan gagal`, cek `AC 220 V AC OUT` & uji `loadpoll`/`loaddbg` di tab **Serial Monitor**.
+        - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal). Batas meter **`300 V DC`** (MPPT IHF6200 maks **`500 V DC`** — wajib cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
+        - **Baterai:** dari bridge BMS (`shoto_bridge/ihf6200/bank`), `+` = charge & `−` = discharge.
 - title: Energi
   path: energi
   type: sections
@@ -204,6 +220,15 @@ views:
     - type: tile
       entity: sensor.samoto_energy_ihf6200_load_yearly
       name: Tahun ini
+  - type: grid
+    cards:
+    - type: heading
+      heading: Catatan Counter Energi IHF6200
+    - type: markdown
+      content: |
+        - **Total meter** membaca register kumulatif hardware PZEM (`kWh`); **Hari ini / Bulan ini / Tahun ini** dihitung oleh HA `Utility Meter` (`periodically_resetting: false`).
+        - Saat meter timeout / offline, entitas berubah `unavailable` (**tidak** diisi `0`) agar agregasi periode tidak melonjak saat meter pulih.
+        - Jika kartu tampil *Entity not found* meski `Koneksi monitor` online, pastikan `samoto_energy_ihf6200.yaml` sudah dimuat di `/config/packages/` lalu lakukan **Restart Home Assistant** penuh.
 - title: Serial Monitor
   path: serial-monitor
   icon: mdi:console
@@ -248,4 +273,6 @@ views:
         {{ state_attr(eid, 'log') or '(Menunggu output serial dari ESP32 Monitor Energi...)' }}
         ```
 
-        *Aman tanpa unlock:* `help`, `status`, `diag`, `pins`, `net`, `mqtt`, `mqtt republish`, `poll`, `autolog`, `grid [addr]`, `load [addr]`, `pv [addr]`, `scan [grid|load|pv]`. *Wajib Maintenance Unlock:* `raw`, `pvswap`, `pvburst`, `resetdiag`, `reboot`.
+        *Aman tanpa unlock:* `help`, `status`, `diag`, `pins`, `net`, `mqtt`, `mqtt republish`, `poll`, `loadpoll`, `loaddbg`, `autolog`, `grid [addr]`, `load [addr]`, `pv [addr]`, `scan [grid|load|pv]`. *Wajib Maintenance Unlock:* `raw`, `gridswap`, `gridburst`, `pvswap`, `pvburst`, `loadswap`, `loadburst`, `resetdiag`, `reboot`.
+
+        **Catatan Debug `LOAD` Power & `PLN` (`v2.4.1`):** Wiring aktual terkalibrasi ke **`PLN RX=17 / TX=16`** dan **`LOAD RX=33 / TX=32`**. `loadpoll` melakukan poll seketika pada `UART1 MUX (RX33/TX32)` + publish MQTT; `loaddbg` menampilkan `[RAW TX]/[RAW RX]` + `[LOAD DBG]` LIVE tiap siklus `2 s` khusus kanal beban. Bila hanya LED TX PZEM-004T berkedip dengan `rx=0/25 timeout` saat `AC 220 V` aktif, buka *Maintenance Unlock* lalu uji `gridburst`/`gridswap` atau `loadburst`/`loadswap`.

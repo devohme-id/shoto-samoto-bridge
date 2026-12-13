@@ -72,15 +72,31 @@ class TestSamotoEnergy(unittest.TestCase):
                 load_status = sensors[f"sensor.{prefix}_load_status"]
                 self.assertEqual(load_status["state_topic"], f"{topics}/load")
                 self.assertEqual(load_status["expire_after"], 20)
-                home_cfg = dashboard["views"][0]["sections"][0]["cards"][1]["entities"]["home"]
+                flow_entities = dashboard["views"][0]["sections"][0]["cards"][1]["entities"]
+                self.assertEqual(flow_entities["grid"]["name"], "Grid Power")
+                self.assertEqual(flow_entities["solar"]["name"], "PV Power")
+                self.assertEqual(flow_entities["battery"]["name"], "Battery Power")
+                home_cfg = flow_entities["home"]
+                self.assertEqual(home_cfg["name"], "Load Power")
                 self.assertEqual(home_cfg["entity"], f"sensor.{prefix}_load_power")
                 self.assertTrue(home_cfg["override_state"])
+                self.assertIn("Catatan Counter Energi", dash_text)
+                self.assertIn("Catatan Debug `LOAD` Power", dash_text)
 
     def test_profile_topics_and_default_meter_gates(self):
         firmware = REPO_ROOT / "ihf6200" / "firmware" / "samoto_energy_monitor_ihf6200"
-        settings = (firmware / "energy_local.example.h").read_text()
-        for channel in ("GRID", "PV", "LOAD"):
-            self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", settings)
+        example_cfg = (firmware / "energy_local.example.h").read_text()
+        for channel in ("GRID", "PV"):
+            self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", example_cfg)
+        self.assertIn("#define ENERGY_ENABLE_LOAD 1", example_cfg)
+        for site in ("ihf6200", "ils6300"):
+            site_fw = REPO_ROOT / site / "firmware" / f"samoto_energy_monitor_{site}"
+            settings_txt = (site_fw / "energy_settings.hpp").read_text()
+            self.assertIn("#define ENERGY_ENABLE_LOAD 1", settings_txt)
+            self.assertIn("#define ENERGY_GRID_RX 17", settings_txt)
+            self.assertIn("#define ENERGY_GRID_TX 16", settings_txt)
+            self.assertIn("#define ENERGY_LOAD_RX 33", settings_txt)
+            self.assertIn("#define ENERGY_LOAD_TX 32", settings_txt)
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 profile = (firmware / "profiles" / f"{site}.h").read_text()
@@ -124,12 +140,18 @@ class TestSamotoEnergy(unittest.TestCase):
             '"mqtt"',
             '"mqtt republish"',
             '"poll"',
+            '"loadpoll"',
+            '"loaddbg"',
             '"raw"',
             '"autolog"',
             '"resetdiag"',
             '"reboot"',
             '"grid"',
+            '"gridswap"',
+            '"gridburst"',
             '"load"',
+            '"loadswap"',
+            '"loadburst"',
             '"pv"',
             '"scan"',
         ):

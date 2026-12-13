@@ -40,6 +40,7 @@
 #include "bridge_protocols.hpp"
 #include "serial_console.hpp"
 #include "ha_mqtt_codec.hpp"
+#include "oled_soc_display.hpp"
 
 static portMUX_TYPE g_console_mux = portMUX_INITIALIZER_UNLOCKED;
 static SerialConsoleBuffer g_console_buf;
@@ -91,7 +92,7 @@ static ConsoleSerialTee<decltype(::Serial)> g_console_serial(::Serial);
 HardwareSerial BatSerial(BAT_UART_NUM);
 HardwareSerial InvSerial(INV_UART_NUM);
 
-static constexpr const char* SW_VERSION = "3.5.0";
+static constexpr const char* SW_VERSION = "3.6.0";
 #ifdef SITE_PROFILE_ILS6300
 static constexpr const char* INVERTER_MODEL = "ILS6300";
 #else
@@ -2347,6 +2348,52 @@ static void handle_serial_cli() {
     }
 }
 
+#if ENABLE_OLED_SOC
+static_assert(OLED_SDA_PIN != OLED_SCL_PIN, "OLED SDA dan SCL tidak boleh memakai pin yang sama");
+static_assert(OLED_SDA_PIN != BAT_TX_PIN && OLED_SDA_PIN != BAT_RX_PIN, "OLED_SDA_PIN bentrok dengan UART baterai");
+static_assert(OLED_SCL_PIN != BAT_TX_PIN && OLED_SCL_PIN != BAT_RX_PIN, "OLED_SCL_PIN bentrok dengan UART baterai");
+static_assert(OLED_SDA_PIN != INV_TX_PIN && OLED_SDA_PIN != INV_RX_PIN, "OLED_SDA_PIN bentrok dengan UART inverter");
+static_assert(OLED_SCL_PIN != INV_TX_PIN && OLED_SCL_PIN != INV_RX_PIN, "OLED_SCL_PIN bentrok dengan UART inverter");
+#if BAT_DE_PIN >= 0
+static_assert(OLED_SDA_PIN != BAT_DE_PIN && OLED_SCL_PIN != BAT_DE_PIN, "Pin OLED bentrok dengan BAT_DE_PIN");
+#endif
+
+static oled_soc::OledSocDisplay g_oled_soc;
+static uint32_t g_last_oled_refresh_ms = 0u;
+
+static void init_oled_display() {
+    const bool ok = g_oled_soc.begin(OLED_SDA_PIN, OLED_SCL_PIN, OLED_I2C_ADDR);
+    g_oled_soc.update(false, 0.0f, millis());
+    if (ok) {
+        Serial.printf("[OLED] 0.96\" SSD1306 SOC display OK (addr=0x%02X SDA=%d SCL=%d)\n",
+                      static_cast<unsigned>(OLED_I2C_ADDR), OLED_SDA_PIN, OLED_SCL_PIN);
+    } else {
+        Serial.printf("[OLED] Tidak terdeteksi di addr=0x%02X SDA=%d SCL=%d (auto-retry pasif aktif)\n",
+                      static_cast<unsigned>(OLED_I2C_ADDR), OLED_SDA_PIN, OLED_SCL_PIN);
+    }
+}
+
+static void service_oled_display() {
+    const uint32_t now_ms = millis();
+    if (g_last_oled_refresh_ms != 0u && (now_ms - g_last_oled_refresh_ms) < OLED_REFRESH_MS) {
+        return;
+    }
+    g_last_oled_refresh_ms = now_ms;
+
+    bool has_telem = false;
+    float soc_pct = 0.0f;
+    bool got_snap = false;
+    if (g_snap_mutex && xSemaphoreTake(g_snap_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
+        has_telem = g_bank.has_telemetry;
+        soc_pct = g_bank.core.valid ? g_bank.core.soc : g_bank.raw_soc;
+        got_snap = true;
+        xSemaphoreGive(g_snap_mutex);
+    }
+    if (!got_snap) return;
+    g_oled_soc.update(has_telem, soc_pct, now_ms);
+}
+#endif
+
 void setup() {
     Serial.begin(115200);
     delay(400);
@@ -2393,6 +2440,9 @@ void setup() {
 #if ENABLE_HA_MQTT
     xTaskCreatePinnedToCore(ha_mqtt_task, "ha_mqtt", 8192, nullptr, 1, nullptr, 0);
 #endif
+#if ENABLE_OLED_SOC
+    init_oled_display();
+#endif
     Serial.println("Ketik 'help' untuk perintah diagnosa.");
 }
 
@@ -2400,6 +2450,9 @@ void loop() {
     handle_serial_cli();
 #if ENABLE_HA_MQTT
     drain_remote_cli_commands();
+#endif
+#if ENABLE_OLED_SOC
+    service_oled_display();
 #endif
     delay(25);
 }
