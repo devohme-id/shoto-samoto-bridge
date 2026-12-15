@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title desc">
-  <title id="title">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 100 A/75 mV + RS485 TERISOLASI</title>
-  <desc id="desc">Pemasangan panel permanen PZEM-017 pada jalur PV DC inverter Samoto IHF6200. Shunt 100 A / 75 mV seri di PV−, RS485 terisolasi ke UART2 ESP32 B (RX19/TX18). Peringatan keras: IHF6200 menerima hingga 500 V DC sedangkan PZEM-017 berating maksimal 300 V DC.</desc>
+  <title id="title">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 200 A/75 mV + RS485 TERISOLASI</title>
+  <desc id="desc">Pemasangan panel permanen PZEM-017 pada jalur PV DC inverter Samoto IHF6200. Shunt 200 A / 75 mV seri di PV− (kompensasi skala otomatis 0x0003 di firmware v2.4.2), RS485 terisolasi ke UART2 ESP32 B (RX19/TX18). Peringatan keras: IHF6200 menerima hingga 500 V DC sedangkan PZEM-017 berating maksimal 300 V DC.</desc>
   <defs>
     <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/></marker>
     <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/></marker>
@@ -9,11 +9,11 @@
 
   <rect x="0" y="0" width="1800" height="1220" fill="#f4f7fb"/>
   <rect x="0" y="0" width="1800" height="112" fill="#0f2740"/>
-  <text x="42" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="31" font-weight="700" fill="#ffffff">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 100 A + RS485 TERISOLASI</text>
+  <text x="42" y="48" font-family="DejaVu Sans, Arial, sans-serif" font-size="31" font-weight="700" fill="#ffffff">WIRING PANEL PV IHF6200 — PZEM-017 + SHUNT 200 A + RS485 TERISOLASI</text>
   <text x="42" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="400" fill="#cbd5e1">UART2 9600 8N2 (RX19 / TX18) • Batas Keras PZEM-017 = 300 V DC (MPPT IHF6200 mendukung s/d 500 V DC!)</text>
 
   <rect x="35" y="128" width="845" height="34" rx="6" fill="#7c2d12"/>
-  <text x="457" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">1. SISI DAYA PV IHF6200 &amp; SHUNT 100 A / 75 mV (SERI PADA PV−)</text>
+  <text x="457" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">1. SISI DAYA PV IHF6200 &amp; SHUNT 200 A / 75 mV (SERI PADA PV−)</text>
   <rect x="910" y="128" width="855" height="34" rx="6" fill="#0f766e"/>
   <text x="1337" y="151" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="middle">2. KOMUNIKASI RS485 TERISOLASI ↔ ESP32 B IHF6200</text>
 
@@ -39,7 +39,7 @@
   <rect x="395" y="348" width="120" height="24" rx="3" fill="#b45309" stroke="#f59e0b" stroke-width="1"/>
   <circle cx="380" cy="360" r="8" fill="#cbd5e1"/><circle cx="530" cy="360" r="8" fill="#cbd5e1"/>
   <circle cx="408" cy="372" r="5" fill="#fde047"/><circle cx="502" cy="372" r="5" fill="#fde047"/>
-  <text x="455" y="324" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1e293b" text-anchor="middle">SHUNT 100 A / 75 mV</text>
+  <text x="455" y="324" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#1e293b" text-anchor="middle">SHUNT 200 A / 75 mV</text>
 
   <rect x="240" y="510" width="435" height="165" rx="12" fill="#273646" stroke="#111827" stroke-width="2"/>
   <text x="457" y="618" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">PZEM-017 (SISI UKUR DC)</text>
@@ -120,7 +120,7 @@
 
   <rect x="35" y="878" width="1730" height="106" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
   <text x="58" y="908" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#1e40af">VERIFIKASI SERIAL CLI IHF6200 (115200 BAUD)</text>
-  <text x="58" y="934" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk memeriksa register shunt 0x0003 (<tspan font-weight="700">100A (0x0000)</tspan>) &amp; telemetri DC; ketik <tspan font-weight="700">diag</tspan> untuk RTT &amp; frame hex.</text>
+  <text x="58" y="934" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk memeriksa register shunt 0x0003 (<tspan font-weight="700">100A/200A auto-scale v2.4.2</tspan>) &amp; telemetri DC; ketik <tspan font-weight="700">diag</tspan> untuk RTT &amp; frame hex.</text>
   <text x="58" y="960" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#1e293b">• Topik MQTT: <tspan font-weight="700">samoto_energy/ihf6200/pv</tspan>.</text>
 
   <rect x="35" y="1002" width="1730" height="105" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>

@@ -183,7 +183,7 @@ mqtt:
       device: *ihf6200_meter_device
       entity_category: diagnostic
       value_template: >-
-        {{ {'ok': 'Aktif', 'disabled': 'PV belum diaktifkan', 'shunt_unreadable': 'Register shunt tidak terbaca', 'shunt_mismatch': 'Setelan shunt bukan 100 A', 'invalid_read': 'Pembacaan gagal', 'above_design_voc': 'Tegangan melebihi Voc desain'}.get(value_json.reason | default(''), 'Status tidak dikenal') if value_json is mapping else 'Pesan tidak valid' }}
+        {{ {'ok': 'Aktif', 'disabled': 'PV belum diaktifkan', 'shunt_unreadable': 'Register shunt tidak terbaca', 'shunt_mismatch': 'Setelan shunt tidak valid', 'invalid_read': 'Pembacaan gagal', 'above_design_voc': 'Tegangan melebihi Voc desain'}.get(value_json.reason | default(''), 'Status tidak dikenal') if value_json is mapping else 'Pesan tidak valid' }}
 
     - name: "IHF6200 Status Meter Beban"
       unique_id: samoto_energy_ihf6200_load_status

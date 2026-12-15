@@ -86,8 +86,23 @@ inline bool decodeAc(const uint8_t* frame, size_t size, uint8_t address, Sample&
     return true;
 }
 
+inline uint16_t shuntCodeRatedAmps(uint16_t code) {
+    switch (code) {
+        case 0: return 100;
+        case 1: return 50;
+        case 2: return 200;
+        case 3: return 300;
+        default: return 0;
+    }
+}
+
 inline bool is100AmpShunt(const uint8_t* frame, size_t size, uint8_t address) {
     return validResponse(frame, size, address, Read::PvShunt) && word(frame + 3) == 0;
+}
+
+inline float shuntScaleFactor(uint16_t physicalShuntAmps, uint16_t meterShuntAmps) {
+    if (physicalShuntAmps == 0 || meterShuntAmps == 0) return 1.0f;
+    return static_cast<float>(physicalShuntAmps) / static_cast<float>(meterShuntAmps);
 }
 
 inline bool decodePvShuntCode(const uint8_t* frame, size_t size, uint8_t address, uint16_t& codeOut) {
@@ -137,15 +152,29 @@ inline size_t formatHexFrame(const uint8_t* bytes, size_t size, char* out, size_
     return pos;
 }
 
-inline bool decodePv(const uint8_t* frame, size_t size, uint8_t address, Sample& out) {
+inline bool decodePv(const uint8_t* frame, size_t size, uint8_t address, Sample& out,
+                     uint16_t physicalShuntAmps = 100, uint16_t meterShuntAmps = 100) {
     if (!validResponse(frame, size, address, Read::Pv)) return false;
+    if (physicalShuntAmps == 0 || meterShuntAmps == 0) return false;
     const uint8_t* data = frame + 3;
+    const float voltageV = word(data) / 100.0f;
+    const float rawCurrentA = word(data + 2) / 100.0f;
+    const float rawPowerW = lowWordFirst(data + 4) / 10.0f;
+    const uint32_t rawEnergyWh = lowWordFirst(data + 8);
+    if (voltageV > 300.0f ||
+        rawCurrentA > static_cast<float>(meterShuntAmps) ||
+        rawPowerW > 300.0f * static_cast<float>(meterShuntAmps)) {
+        return false;
+    }
     Sample sample;
-    sample.voltageV = word(data) / 100.0f;
-    sample.currentA = word(data + 2) / 100.0f;
-    sample.powerW = lowWordFirst(data + 4) / 10.0f;
-    sample.energyWh = lowWordFirst(data + 8);
-    if (sample.voltageV > 300 || sample.currentA > 100 || sample.powerW > 30000) return false;
+    sample.voltageV = voltageV;
+    sample.currentA = (rawCurrentA * static_cast<float>(physicalShuntAmps)) / static_cast<float>(meterShuntAmps);
+    sample.powerW = (rawPowerW * static_cast<float>(physicalShuntAmps)) / static_cast<float>(meterShuntAmps);
+    const uint64_t scaledEnergy =
+        (static_cast<uint64_t>(rawEnergyWh) * static_cast<uint64_t>(physicalShuntAmps) +
+         static_cast<uint64_t>(meterShuntAmps / 2u)) /
+        static_cast<uint64_t>(meterShuntAmps);
+    sample.energyWh = scaledEnergy > 0xFFFFFFFFULL ? 0xFFFFFFFFUL : static_cast<uint32_t>(scaledEnergy);
     out = sample;
     return true;
 }

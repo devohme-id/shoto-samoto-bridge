@@ -118,6 +118,42 @@ int main() {
     assert(std::strcmp(energy::shuntCodeName(2), "200A (0x0002)") == 0);
     assert(std::strcmp(energy::shuntCodeName(3), "300A (0x0003)") == 0);
     assert(std::strcmp(energy::shuntCodeName(9), "unknown") == 0);
+    {
+      assert(energy::shuntCodeRatedAmps(0) == 100);
+      assert(energy::shuntCodeRatedAmps(1) == 50);
+      assert(energy::shuntCodeRatedAmps(2) == 200);
+      assert(energy::shuntCodeRatedAmps(3) == 300);
+      assert(energy::shuntCodeRatedAmps(4) == 0);
+      assert(std::fabs(energy::shuntScaleFactor(200, 100) - 2.0f) < 0.001f);
+      assert(std::fabs(energy::shuntScaleFactor(200, 200) - 1.0f) < 0.001f);
+      assert(std::fabs(energy::shuntScaleFactor(300, 100) - 3.0f) < 0.001f);
+
+      // Raw PV frame: 108.90 V (0x2A8A), 5.08 A (0x01FC), 553.0 W (0x159A), 3738 Wh (0x0E9A).
+      uint8_t pvScaled[] = {0xF8, 0x04, 0x10, 0x2A, 0x8A, 0x01, 0xFC,
+                            0x15, 0x9A, 0x00, 0x00, 0x0E, 0x9A, 0x00, 0x00,
+                            0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+      setCrc(pvScaled);
+      energy::Sample scaled200;
+      assert(energy::decodePv(pvScaled, sizeof(pvScaled), 0xF8, scaled200, 200, 100));
+      assert(std::fabs(scaled200.voltageV - 108.90f) < 0.01f);
+      assert(std::fabs(scaled200.currentA - 10.16f) < 0.02f);
+      assert(std::fabs(scaled200.powerW - 1106.0f) < 0.5f);
+      assert(scaled200.energyWh == 7476UL);
+
+      energy::Sample native200;
+      assert(energy::decodePv(pvScaled, sizeof(pvScaled), 0xF8, native200, 200, 200));
+      assert(std::fabs(native200.voltageV - 108.90f) < 0.01f);
+      assert(std::fabs(native200.currentA - 5.08f) < 0.02f);
+      assert(std::fabs(native200.powerW - 553.0f) < 0.2f);
+      assert(native200.energyWh == 3738UL);
+
+      energy::Sample scaled300;
+      assert(energy::decodePv(pvScaled, sizeof(pvScaled), 0xF8, scaled300, 300, 100));
+      assert(std::fabs(scaled300.voltageV - 108.90f) < 0.01f);
+      assert(std::fabs(scaled300.currentA - 15.24f) < 0.02f);
+      assert(std::fabs(scaled300.powerW - 1659.0f) < 0.5f);
+      assert(scaled300.energyWh == 11214UL);
+    }
 
     char hexBuf[12];
     assert(energy::formatHexFrame(acRead, 8, hexBuf, sizeof(hexBuf)) == 11);

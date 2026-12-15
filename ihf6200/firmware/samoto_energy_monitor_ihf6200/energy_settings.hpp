@@ -70,6 +70,11 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1
 #endif
+// Kapasitas shunt fisik PV (50, 100, 200, atau 300 A / 75 mV). Default 200 A sesuai hardware terpasang.
+// Jika register shunt internal PZEM-017 (0x0003) masih berbeda (mis. 100 A default), I/W/Wh diskalakan otomatis.
+#ifndef ENERGY_PV_SHUNT_AMPS
+#define ENERGY_PV_SHUNT_AMPS 200
+#endif
 // Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, PZEM TX<->GPIO33 (RX1), PZEM RX<->GPIO32 (TX1))
 #ifndef ENERGY_LOAD_RX
 #define ENERGY_LOAD_RX 33
@@ -92,6 +97,7 @@ constexpr int8_t kGridTx = ENERGY_GRID_TX;
 constexpr int8_t kPvRx = ENERGY_PV_RX;
 constexpr int8_t kPvTx = ENERGY_PV_TX;
 constexpr int8_t kPvDirection = ENERGY_PV_DE_PIN;
+constexpr uint16_t kPvShuntAmps = ENERGY_PV_SHUNT_AMPS;
 constexpr int8_t kLoadRx = ENERGY_LOAD_RX;
 constexpr int8_t kLoadTx = ENERGY_LOAD_TX;
 constexpr uint32_t kReplyTimeoutMsCfg = ENERGY_REPLY_TIMEOUT_MS;
@@ -106,6 +112,9 @@ static_assert(kHealthLogMsCfg >= 5000 && kHealthLogMsCfg <= 300000,
               "ENERGY_HEALTH_LOG_MS must be between 5000 and 300000 ms");
 static_assert(kPvDirection < 0 || (kPvDirection != kPvRx && kPvDirection != kPvTx),
               "ENERGY_PV_DE_PIN must not overlap PV RX/TX");
+static_assert(kPvShuntAmps == 50 || kPvShuntAmps == 100 ||
+              kPvShuntAmps == 200 || kPvShuntAmps == 300,
+              "ENERGY_PV_SHUNT_AMPS must match standard PZEM-017 shunt ratings (50, 100, 200, or 300 A)");
 static_assert(!(ENERGY_ENABLE_GRID && ENERGY_ENABLE_PV) ||
               (kGridRx != kPvRx && kGridRx != kPvTx && kGridTx != kPvRx && kGridTx != kPvTx &&
                (kPvDirection < 0 || (kPvDirection != kGridRx && kPvDirection != kGridTx))),

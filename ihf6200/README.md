@@ -7,7 +7,7 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `IHF6200`** (`3-Pack 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
 | **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`220` entitas HA pada `v3.6.0`, Serial Monitor CLI HA, + Display SOC OLED `0.96"` I2C `SDA21/SCL22`) |
-| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,load,pv,console}` (`8` entitas Discovery + paket energi + beban AC OUT aktif `RX33/TX32` & PLN `RX17/TX16` + debug CLI `gridswap`/`gridburst`/`loadpoll`/`loaddbg`/`loadswap`/`loadburst` pada `v2.4.1`) |
+| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,load,pv,console}` (`8` entitas Discovery + paket energi + beban AC OUT aktif `RX33/TX32` & PLN `RX17/TX16` + skala otomatis shunt PV `200 A / 75 mV` (`ENERGY_PV_SHUNT_AMPS`) terhadap register `0x0003` pada `v2.4.2`) |
 
 Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=IHF6200`, `PollPacks=3` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 
@@ -19,7 +19,7 @@ Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan,
 - [Arsitektur Lengkap 2 ESP32 + Monitor Energi IHF6200](docs/diagrams/ihf6200-energy-monitor.svg)
 - [Wiring PLN `PZEM-004T` via `BSS138` (`3.3V↔5V`)](docs/diagrams/ihf6200-pzem-004t-pln.svg)
 - [Uji Meja PV `PZEM-017` via `1× XY-K485`](docs/diagrams/ihf6200-pzem-017-bench-xy-k485.svg)
-- [Wiring Panel PV `PZEM-017` + Shunt `100 A` + RS485 Terisolasi](docs/diagrams/ihf6200-pzem-017-pv.svg)
+- [Wiring Panel PV `PZEM-017` + Shunt `200 A / 75 mV` + RS485 Terisolasi](docs/diagrams/ihf6200-pzem-017-pv.svg)
 
 ## 3. Home Assistant & Laporan Insiden `IHF6200`
 

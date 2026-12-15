@@ -89,14 +89,22 @@ class TestSamotoEnergy(unittest.TestCase):
         for channel in ("GRID", "PV"):
             self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", example_cfg)
         self.assertIn("#define ENERGY_ENABLE_LOAD 1", example_cfg)
+        self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", example_cfg)
         for site in ("ihf6200", "ils6300"):
             site_fw = REPO_ROOT / site / "firmware" / f"samoto_energy_monitor_{site}"
             settings_txt = (site_fw / "energy_settings.hpp").read_text()
+            proto_txt = (site_fw / "pzem_protocol.hpp").read_text()
+            ino_txt = (site_fw / "energy_monitor_source.hpp").read_text()
             self.assertIn("#define ENERGY_ENABLE_LOAD 1", settings_txt)
             self.assertIn("#define ENERGY_GRID_RX 17", settings_txt)
             self.assertIn("#define ENERGY_GRID_TX 16", settings_txt)
             self.assertIn("#define ENERGY_LOAD_RX 33", settings_txt)
             self.assertIn("#define ENERGY_LOAD_TX 32", settings_txt)
+            self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", settings_txt)
+            self.assertIn("shuntCodeRatedAmps", proto_txt)
+            self.assertIn("shuntScaleFactor", proto_txt)
+            self.assertIn("shuntCodeRatedAmps", ino_txt)
+            self.assertIn('kSwVersion[] = "2.4.2"', ino_txt)
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 profile = (firmware / "profiles" / f"{site}.h").read_text()

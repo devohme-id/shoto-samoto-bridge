@@ -165,7 +165,7 @@ views:
         **Firmware Monitor Energi:** {{ ver or 'Belum dilaporkan' }}
         - **PLN (`PZEM-004T #1`):** `UART1 MUX RX=17 / TX=16` langsung tanpa BSS138 (`AC 220 V L/N` wajib aktif).
         - **Beban (`PZEM-004T #2`):** `UART1 MUX RX=33 / TX=32` langsung tanpa isolator/BSS138 (`entities.home` + `load_voltage`). Jika status `Pembacaan gagal`, cek `AC 220 V AC OUT` & uji `loadpoll`/`loaddbg` di tab **Serial Monitor**.
-        - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal). Batas meter **`300 V DC`** (MPPT IHF6200 maks **`500 V DC`** — wajib cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
+        - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal, shunt fisik **`200 A / 75 mV`** dengan kompensasi skala `0x0003` otomatis `v2.4.2`). Batas meter **`300 V DC`** (MPPT IHF6200 maks **`500 V DC`** — wajib cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
         - **Baterai:** dari bridge BMS (`shoto_bridge/ihf6200/bank`), `+` = charge & `−` = discharge.
 - title: Energi
   path: energi

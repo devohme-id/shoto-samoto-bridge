@@ -47,7 +47,7 @@
 
   <rect x="1040" y="182" width="725" height="390" rx="12" fill="#273646" stroke="#111827" stroke-width="2"/>
   <text x="1402" y="216" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff" text-anchor="middle">PZEM-017 (UJI MEJA DC RENDAH)</text>
-  <text x="1402" y="240" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#94a3b8" text-anchor="middle">Modbus RTU 9600 8N2 • Shunt 100 A / 75 mV (reg 0x0003 = 0x0000)</text>
+  <text x="1402" y="240" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#94a3b8" text-anchor="middle">Modbus RTU 9600 8N2 • Shunt 200 A / 75 mV (auto-scale reg 0x0003 v2.4.2)</text>
   <rect x="1062" y="264" width="280" height="284" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
   <text x="1202" y="292" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#38bdf8" text-anchor="middle">PORT RS485 PZEM-017</text>
   <circle cx="1084" cy="332" r="8" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/><text x="1104" y="338" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">A (Data+)</text>
@@ -80,7 +80,7 @@
 
   <rect x="35" y="790" width="845" height="122" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
   <text x="58" y="819" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#1e40af">DIAGNOSA SERIAL CLI (115200 BAUD)</text>
-  <text x="58" y="845" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk cek register shunt 0x0003 (100A / 0x0000) &amp; telemetri DC (SHUNT ↔ PV− standar PZEM-017).</text>
+  <text x="58" y="845" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Ketik <tspan font-weight="700">pv</tspan> untuk cek register shunt 0x0003 (auto-scale ke 200A fisik v2.4.2) &amp; telemetri DC (SHUNT ↔ PV− standar PZEM-017).</text>
   <text x="58" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="13.5" fill="#1e293b">• Jika timeout: cek 5V port RS485, Micro-USB (bila &lt;7V), &amp; polaritas A/B.</text>
 
   <rect x="910" y="790" width="855" height="122" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>

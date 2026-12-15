@@ -59,7 +59,7 @@ static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Seri
 
 namespace {
 
-constexpr char kSwVersion[] = "2.4.1";
+constexpr char kSwVersion[] = "2.4.2";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -570,7 +570,8 @@ const char* readPvOnce(uint8_t address, energy::Sample& sample, PzemReply& reply
     }
     pvDiag.hasShunt = true;
     pvDiag.lastShuntCode = shuntCode;
-    if (!energy::is100AmpShunt(reply.frame, reply.size, address)) return "shunt_mismatch";
+    const uint16_t meterShuntAmps = energy::shuntCodeRatedAmps(shuntCode);
+    if (meterShuntAmps == 0u) return "shunt_mismatch";
 
     for (uint32_t gapStart = millis(); millis() - gapStart < 200u;) {
         yieldServices(5);
@@ -578,7 +579,7 @@ const char* readPvOnce(uint8_t address, energy::Sample& sample, PzemReply& reply
 
     request = energy::Read::Pv;
     reply = readPzem(Serial2, request, address, kPvDirection, &pvDiag, forceRawLog);
-    if (reply.error || !energy::decodePv(reply.frame, reply.size, address, sample)) {
+    if (reply.error || !energy::decodePv(reply.frame, reply.size, address, sample, kPvShuntAmps, meterShuntAmps)) {
         return "invalid_read";
     }
     energy::decodePvAlarms(reply.frame, reply.size, pvDiag.lastOvAlarm, pvDiag.lastUvAlarm);
@@ -717,7 +718,7 @@ void runPollCycle() {
         }
         pvDiag.hasShunt = true;
         pvDiag.lastShuntCode = shuntCode;
-        if (!energy::is100AmpShunt(pollTx.reply.frame, pollTx.reply.size, ENERGY_PV_ADDR)) {
+        if (energy::shuntCodeRatedAmps(shuntCode) == 0u) {
             publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::PvShunt, pollTx.reply,
                              "shunt_mismatch", "shunt_mismatch", true, false);
             finishCycle();
@@ -743,7 +744,10 @@ void runPollCycle() {
     if (pollState == POLL_PV_DATA_RX) {
         if (!stepPzemRx(pollTx, false)) return;
         energy::Sample sample;
-        if (pollTx.reply.error || !energy::decodePv(pollTx.reply.frame, pollTx.reply.size, ENERGY_PV_ADDR, sample)) {
+        const uint16_t meterShuntAmps = pvDiag.hasShunt ? energy::shuntCodeRatedAmps(pvDiag.lastShuntCode) : 0u;
+        if (meterShuntAmps == 0u || pollTx.reply.error ||
+            !energy::decodePv(pollTx.reply.frame, pollTx.reply.size, ENERGY_PV_ADDR,
+                              sample, kPvShuntAmps, meterShuntAmps)) {
             publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::Pv, pollTx.reply,
                              "invalid_read", "out_of_range", true, false);
             finishCycle();
@@ -765,9 +769,12 @@ void runPollCycle() {
         const int encoded = energy::encodePv(sample, payload, sizeof(payload));
         if (encoded > 0 && encoded < static_cast<int>(sizeof(payload))) {
             if (autoLog) {
-                Serial.printf("[PZEM] pv addr=0x%02X shunt=%s %s\n",
+                Serial.printf("[PZEM] pv addr=0x%02X shunt=%s->%uA (x%.2f) %s\n",
                               static_cast<unsigned>(pollTx.reply.frame[0]),
-                              energy::shuntCodeName(pvDiag.lastShuntCode), payload);
+                              energy::shuntCodeName(pvDiag.lastShuntCode),
+                              static_cast<unsigned>(kPvShuntAmps),
+                              static_cast<double>(energy::shuntScaleFactor(kPvShuntAmps, meterShuntAmps)),
+                              payload);
             }
             publish("pv", payload);
         }
@@ -1018,10 +1025,11 @@ void printPins() {
     Serial.printf("   Wiring aktual (tanpa BSS138): 5V<->5V, GND<->GND, PZEM RX<->GPIO%d (TX1), PZEM TX<->GPIO%d (RX1).\n",
                   activeGridTx(), activeGridRx());
     Serial.println("   WAJIB: Terminal L & N meter harus terhubung AC 220V (tanpa AC 220V MCU meter mati = timeout).");
-    Serial.printf("2) PV  PZEM-017 (UART2 9600 8N2): ESP32 RX=GPIO%d | TX=GPIO%d | DE=%d (%s) | addr=0x%02X | maxVoc=%uV\n",
+    Serial.printf("2) PV  PZEM-017 (UART2 9600 8N2): ESP32 RX=GPIO%d | TX=GPIO%d | DE=%d (%s) | addr=0x%02X | shunt=%uA | maxVoc=%uV\n",
                   activePvRx(), activePvTx(), kPvDirection,
                   kPvDirection < 0 ? "AUTO XY-K485" : "MANUAL DE+/RE",
                   static_cast<unsigned>(ENERGY_PV_ADDR),
+                  static_cast<unsigned>(kPvShuntAmps),
                   static_cast<unsigned>(ENERGY_PV_DESIGN_VOC_V));
     Serial.println("   WAJIB: Port RS485 PZEM-017 perlu catu eksternal 5V (>100mA) di pin 5V/GND!");
     Serial.println("   CATATAN: Uji meja DC <7V butuh micro-USB 5V di PZEM-017. Panel >300V DC dilarang ke PZEM-017.");
@@ -1094,10 +1102,13 @@ void printStatus() {
                   static_cast<unsigned long>(pvDiag.errCount),
                   pvDiag.lastReason, pvDiag.lastDetail);
     if (pvDiag.hasValid) {
-        Serial.printf(" | V=%.2fV I=%.2fA P=%.1fW E=%luWh shunt=%s age=%lums",
+        const uint16_t meterShuntAmps = pvDiag.hasShunt ? energy::shuntCodeRatedAmps(pvDiag.lastShuntCode) : 0u;
+        Serial.printf(" | V=%.2fV I=%.2fA P=%.1fW E=%luWh shunt=%s->%uA (x%.2f) age=%lums",
                       pvDiag.lastSample.voltageV, pvDiag.lastSample.currentA,
                       pvDiag.lastSample.powerW, static_cast<unsigned long>(pvDiag.lastSample.energyWh),
                       pvDiag.hasShunt ? energy::shuntCodeName(pvDiag.lastShuntCode) : "?",
+                      static_cast<unsigned>(kPvShuntAmps),
+                      static_cast<double>(energy::shuntScaleFactor(kPvShuntAmps, meterShuntAmps)),
                       static_cast<unsigned long>(ageMs(now, pvDiag.lastOkMs)));
     }
     Serial.println();
@@ -1160,8 +1171,11 @@ void printDiag() {
 
     printChannelDiag("PV", pvInfo, pvDiag, now);
     if (pvDiag.hasShunt) {
-        Serial.printf("  Shunt: %s | OV_alarm=0x%04X UV_alarm=0x%04X\n",
+        const uint16_t meterShuntAmps = energy::shuntCodeRatedAmps(pvDiag.lastShuntCode);
+        Serial.printf("  Shunt: meter=%s | fisik=%uA (scale=%.2fx) | OV_alarm=0x%04X UV_alarm=0x%04X\n",
                       energy::shuntCodeName(pvDiag.lastShuntCode),
+                      static_cast<unsigned>(kPvShuntAmps),
+                      static_cast<double>(energy::shuntScaleFactor(kPvShuntAmps, meterShuntAmps)),
                       static_cast<unsigned>(pvDiag.lastOvAlarm),
                       static_cast<unsigned>(pvDiag.lastUvAlarm));
     }
@@ -1268,8 +1282,8 @@ void probePvCli(uint8_t addr) {
         const char* detail = std::strcmp(reason, "invalid_read") == 0 ? "out_of_range" : reason;
         publishPzemError("pv", pvDiag, addr, request, reply, reason, detail, false, true);
         if (std::strcmp(reason, "shunt_mismatch") == 0) {
-            Serial.printf("[CHECKLIST PV] Shunt terbaca=%s, firmware butuh 100A (0x0000).\n",
-                          energy::shuntCodeName(pvDiag.lastShuntCode));
+            Serial.printf("[CHECKLIST PV] Register shunt=0x%04X tidak dikenali (didukung: 50A/100A/200A/300A).\n",
+                          static_cast<unsigned>(pvDiag.lastShuntCode));
         } else if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
             Serial.printf("[CHECKLIST PV] 0 byte masuk -> cek 5V port RS485 PZEM-017, DC>=7V/USB, A+/B-, & TX%d/RX%d.\n",
                           activePvTx(), activePvRx());
@@ -1279,9 +1293,12 @@ void probePvCli(uint8_t addr) {
     recordSuccess(pvDiag, reply.frame[0], sample, reply.rttMs);
     char payload[192];
     energy::encodePv(sample, payload, sizeof(payload));
-    Serial.printf("[PZEM] pv addr=0x%02X shunt=%s ovAlarm=0x%04X uvAlarm=0x%04X %s\n",
+    const uint16_t meterShuntAmps = energy::shuntCodeRatedAmps(pvDiag.lastShuntCode);
+    Serial.printf("[PZEM] pv addr=0x%02X shunt=%s->%uA (x%.2f) ovAlarm=0x%04X uvAlarm=0x%04X %s\n",
                   static_cast<unsigned>(reply.frame[0]),
                   energy::shuntCodeName(pvDiag.lastShuntCode),
+                  static_cast<unsigned>(kPvShuntAmps),
+                  static_cast<double>(energy::shuntScaleFactor(kPvShuntAmps, meterShuntAmps)),
                   static_cast<unsigned>(pvDiag.lastOvAlarm),
                   static_cast<unsigned>(pvDiag.lastUvAlarm),
                   payload);
@@ -1342,12 +1359,17 @@ void scanBus(const char* target) {
     }
     if (scanPv) {
         ensurePvUart();
-        Serial.println("[SCAN PV] Memindai PZEM-017 UART2 (0xF8, 0x01..0x10)...");
+        Serial.printf("[SCAN PV] Memindai PZEM-017 UART2 (0xF8, 0x01..0x10, shunt_fisik=%uA)...\n",
+                      static_cast<unsigned>(kPvShuntAmps));
+        const uint16_t scanMeterAmps =
+            (pvDiag.hasShunt && energy::shuntCodeRatedAmps(pvDiag.lastShuntCode) > 0u)
+                ? energy::shuntCodeRatedAmps(pvDiag.lastShuntCode)
+                : 100u;
         unsigned hits = 0;
         for (uint8_t addr : kScanAddrs) {
             const PzemReply r = readPzem(Serial2, energy::Read::Pv, addr, kPvDirection, nullptr, false);
             energy::Sample s;
-            if (!r.error && energy::decodePv(r.frame, r.size, addr, s)) {
+            if (!r.error && energy::decodePv(r.frame, r.size, addr, s, kPvShuntAmps, scanMeterAmps)) {
                 Serial.printf("  FOUND PV   addr=0x%02X (reported=0x%02X) V=%.2fV I=%.2fA rtt=%lums\n",
                               static_cast<unsigned>(addr), static_cast<unsigned>(r.frame[0]),
                               s.voltageV, s.currentA, static_cast<unsigned long>(r.rttMs));
@@ -1668,8 +1690,9 @@ void setup() {
                   ENERGY_ENABLE_LOAD ? "enabled" : "disabled", activeLoadRx(), activeLoadTx(),
                   static_cast<unsigned>(ENERGY_LOAD_ADDR), static_cast<unsigned long>(kPollMs));
 #if ENERGY_ENABLE_PV
-    Serial.printf("[PZEM] pv UART2 RX=%d TX=%d DE=%d addr=0x%02X design_voc=%uV\n",
+    Serial.printf("[PZEM] pv UART2 RX=%d TX=%d DE=%d addr=0x%02X shunt=%uA design_voc=%uV\n",
                   kPvRx, kPvTx, kPvDirection, static_cast<unsigned>(ENERGY_PV_ADDR),
+                  static_cast<unsigned>(kPvShuntAmps),
                   static_cast<unsigned>(ENERGY_PV_DESIGN_VOC_V));
     ensurePvUart();
 #else

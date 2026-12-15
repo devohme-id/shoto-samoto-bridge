@@ -155,7 +155,7 @@
 
   <rect x="1182" y="410" width="564" height="164" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
   <text x="1200" y="434" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#fde047">TITIK UKUR PV IHF6200 &amp; BATAS KERAS:</text>
-  <text x="1200" y="458" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#e2e8f0">• Shunt 100 A / 75 mV dipasang seri pada konduktor PV− MPPT IHF6200</text>
+  <text x="1200" y="458" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#e2e8f0">• Shunt 200 A / 75 mV dipasang seri pada konduktor PV− MPPT IHF6200</text>
   <text x="1200" y="480" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#e2e8f0">• U+ → PV+ | U− → PV− (sisi string) | I1/I2 → sekrup sense shunt</text>
   <text x="1200" y="502" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#fca5a5">• Port RS485 PASIF: WAJIB diberi 5 V eksternal (&gt;100 mA) di pin 5V/GND!</text>
   <text x="1200" y="524" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#fcd34d">• Uji meja DC &lt; 7 V: colok Micro-USB 5V PZEM-017 (terpisah)</text>

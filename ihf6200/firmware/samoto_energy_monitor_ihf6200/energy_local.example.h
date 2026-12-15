@@ -34,6 +34,12 @@
 #define ENERGY_LOAD_ADDR 0xF8
 #define ENERGY_PV_ADDR 0xF8
 
+// Kapasitas shunt fisik PZEM-017 (50, 100, 200, atau 300 A / 75 mV).
+// Default 200 A (300 V); firmware menskalakan otomatis terhadap register 0x0003 PZEM-017.
+#ifndef ENERGY_PV_SHUNT_AMPS
+#define ENERGY_PV_SHUNT_AMPS 200
+#endif
+
 // Default -1 untuk XY-K485 auto-direction (seperti bridge). Set 23 jika memakai transceiver manual DE+/RE.
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1
