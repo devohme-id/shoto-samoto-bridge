@@ -40,6 +40,19 @@
 #define ENERGY_PV_SHUNT_AMPS 200
 #endif
 
+// Auto-retry cepat (0..3) saat 1 frame PZEM-004T gagal sesaat agar HA tidak berkedip Unavailable.
+#ifndef ENERGY_AC_TRANSIENT_RETRIES
+#define ENERGY_AC_TRANSIENT_RETRIES 1
+#endif
+
+// Opsional: koreksi gain CT PZEM-004T PLN / Beban (0.80..1.20; default 1.0f = nilai mentah).
+#ifndef ENERGY_GRID_CT_SCALE
+#define ENERGY_GRID_CT_SCALE 1.0f
+#endif
+#ifndef ENERGY_LOAD_CT_SCALE
+#define ENERGY_LOAD_CT_SCALE 1.0f
+#endif
+
 // Default -1 untuk XY-K485 auto-direction (seperti bridge). Set 23 jika memakai transceiver manual DE+/RE.
 #ifndef ENERGY_PV_DE_PIN
 #define ENERGY_PV_DE_PIN -1

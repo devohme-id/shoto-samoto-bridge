@@ -91,6 +91,17 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_HEALTH_LOG_MS
 #define ENERGY_HEALTH_LOG_MS 30000
 #endif
+// Jumlah auto-retry cepat (non-blocking) saat 1 frame PZEM-004T gagal sesaat (mis. noise UART1 MUX / switching relay).
+#ifndef ENERGY_AC_TRANSIENT_RETRIES
+#define ENERGY_AC_TRANSIENT_RETRIES 1
+#endif
+// Faktor kalibrasi gain CT opsional (default 1.0f = nilai mentah PZEM-004T tanpa ubahan).
+#ifndef ENERGY_GRID_CT_SCALE
+#define ENERGY_GRID_CT_SCALE 1.0f
+#endif
+#ifndef ENERGY_LOAD_CT_SCALE
+#define ENERGY_LOAD_CT_SCALE 1.0f
+#endif
 
 constexpr int8_t kGridRx = ENERGY_GRID_RX;
 constexpr int8_t kGridTx = ENERGY_GRID_TX;
@@ -103,6 +114,9 @@ constexpr int8_t kLoadTx = ENERGY_LOAD_TX;
 constexpr uint32_t kReplyTimeoutMsCfg = ENERGY_REPLY_TIMEOUT_MS;
 constexpr uint32_t kPollMsCfg = ENERGY_POLL_MS;
 constexpr uint32_t kHealthLogMsCfg = ENERGY_HEALTH_LOG_MS;
+constexpr uint8_t kAcTransientRetries = ENERGY_AC_TRANSIENT_RETRIES;
+constexpr float kGridCtScale = ENERGY_GRID_CT_SCALE;
+constexpr float kLoadCtScale = ENERGY_LOAD_CT_SCALE;
 
 static_assert(kReplyTimeoutMsCfg >= 100 && kReplyTimeoutMsCfg <= 2000,
               "ENERGY_REPLY_TIMEOUT_MS must be between 100 and 2000 ms");
@@ -110,6 +124,11 @@ static_assert(kPollMsCfg >= 1000 && kPollMsCfg <= 60000,
               "ENERGY_POLL_MS must be between 1000 and 60000 ms");
 static_assert(kHealthLogMsCfg >= 5000 && kHealthLogMsCfg <= 300000,
               "ENERGY_HEALTH_LOG_MS must be between 5000 and 300000 ms");
+static_assert(kAcTransientRetries <= 3,
+              "ENERGY_AC_TRANSIENT_RETRIES must be between 0 and 3");
+static_assert(kGridCtScale >= 0.80f && kGridCtScale <= 1.20f &&
+              kLoadCtScale >= 0.80f && kLoadCtScale <= 1.20f,
+              "ENERGY_GRID_CT_SCALE and ENERGY_LOAD_CT_SCALE must be between 0.80 and 1.20");
 static_assert(kPvDirection < 0 || (kPvDirection != kPvRx && kPvDirection != kPvTx),
               "ENERGY_PV_DE_PIN must not overlap PV RX/TX");
 static_assert(kPvShuntAmps == 50 || kPvShuntAmps == 100 ||

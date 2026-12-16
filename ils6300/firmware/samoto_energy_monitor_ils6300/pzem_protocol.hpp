@@ -86,6 +86,21 @@ inline bool decodeAc(const uint8_t* frame, size_t size, uint8_t address, Sample&
     return true;
 }
 
+inline void applyAcScale(Sample& sample, float scale) {
+    if (scale <= 0.5f || scale >= 2.0f) return;
+    if (scale > 0.9999f && scale < 1.0001f) return;
+    sample.currentA *= scale;
+    sample.powerW *= scale;
+    const double scaledEnergy = static_cast<double>(sample.energyWh) * static_cast<double>(scale) + 0.5;
+    if (scaledEnergy <= 0.0) {
+        sample.energyWh = 0;
+    } else if (scaledEnergy >= 4294967295.0) {
+        sample.energyWh = 0xFFFFFFFFUL;
+    } else {
+        sample.energyWh = static_cast<uint32_t>(scaledEnergy);
+    }
+}
+
 inline uint16_t shuntCodeRatedAmps(uint16_t code) {
     switch (code) {
         case 0: return 100;
@@ -181,7 +196,7 @@ inline bool decodePv(const uint8_t* frame, size_t size, uint8_t address, Sample&
 
 inline int encodeAc(const Sample& sample, char* out, size_t size) {
     return std::snprintf(out, size,
-                         "{\"ok\":true,\"voltage_v\":%.1f,\"current_a\":%.3f,\"power_w\":%.1f,"
+                         "{\"ok\":true,\"reason\":\"ok\",\"voltage_v\":%.1f,\"current_a\":%.3f,\"power_w\":%.1f,"
                          "\"energy_wh\":%lu,\"frequency_hz\":%.1f,\"power_factor\":%.2f}",
                          sample.voltageV, sample.currentA, sample.powerW,
                          static_cast<unsigned long>(sample.energyWh), sample.frequencyHz, sample.powerFactor);

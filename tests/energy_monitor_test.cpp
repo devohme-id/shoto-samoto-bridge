@@ -41,7 +41,9 @@ int main() {
     char message[192];
     int size = energy::encodeAc(sample, message, sizeof(message));
     assert(size > 0 && size < static_cast<int>(sizeof(message)));
-    assert(std::strstr(message, "\"energy_wh\":123456") && std::strstr(message, "\"power_factor\":0.78"));
+    assert(std::strstr(message, "\"reason\":\"ok\"") &&
+           std::strstr(message, "\"energy_wh\":123456") &&
+           std::strstr(message, "\"power_factor\":0.78"));
 
     assert(!energy::decodeAc(ac, sizeof(ac) - 1, 0xF8, sample));
     assert(std::strcmp(energy::responseError(ac, sizeof(ac) - 1, 0xF8, Read::Ac), "length") == 0);
@@ -61,6 +63,33 @@ int main() {
     setCrc(ac);
     assert(!energy::decodeAc(ac, sizeof(ac), 0x01, sample));
     assert(energy::responseError(ac, sizeof(ac), 0x01, Read::Ac) == nullptr);
+    {
+        energy::Sample scaledAc = sample;
+        scaledAc.voltageV = 222.0f;
+        scaledAc.currentA = 4.170f;
+        scaledAc.powerW = 900.0f;
+        scaledAc.energyWh = 31230UL;
+        scaledAc.frequencyHz = 50.0f;
+        scaledAc.powerFactor = 0.97f;
+
+        energy::Sample unity = scaledAc;
+        energy::applyAcScale(unity, 1.0f);
+        assert(unity.powerW == 900.0f && unity.currentA == 4.170f && unity.energyWh == 31230UL);
+
+        energy::Sample trimmed = scaledAc;
+        energy::applyAcScale(trimmed, 0.97f);
+        assert(trimmed.voltageV == 222.0f && trimmed.frequencyHz == 50.0f && trimmed.powerFactor == 0.97f);
+        assert(std::fabs(trimmed.powerW - 873.0f) < 0.1f);
+        assert(std::fabs(trimmed.currentA - 4.0449f) < 0.002f);
+        assert(trimmed.energyWh == 30293UL);
+
+        energy::Sample invalidLow = scaledAc;
+        energy::applyAcScale(invalidLow, 0.5f);
+        assert(invalidLow.powerW == 900.0f && invalidLow.energyWh == 31230UL);
+        energy::Sample invalidHigh = scaledAc;
+        energy::applyAcScale(invalidHigh, 2.0f);
+        assert(invalidHigh.powerW == 900.0f && invalidHigh.energyWh == 31230UL);
+    }
 
     uint8_t pv[21] = {
         0xF8, 0x04, 16,

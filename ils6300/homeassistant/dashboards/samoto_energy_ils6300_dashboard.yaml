@@ -62,6 +62,9 @@ views:
     - type: heading
       heading: PLN Masuk ILS6300
     - type: tile
+      entity: sensor.samoto_energy_ils6300_grid_status
+      name: Status pengukuran
+    - type: tile
       entity: sensor.samoto_energy_ils6300_grid_power
       name: Daya aktif
     - type: tile
@@ -76,6 +79,12 @@ views:
     - type: tile
       entity: sensor.samoto_energy_ils6300_grid_power_factor
       name: Faktor daya
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_grid_load_gap_power
+      name: Selisih PLN − Beban
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_grid_load_balance_status
+      name: Status keseimbangan PLN
   - type: grid
     cards:
     - type: heading
@@ -163,10 +172,23 @@ views:
         {% set conn = 'binary_sensor.samoto_energy_ils6300_connectivity' %}
         {% set ver = device_attr(conn, 'sw_version') %}
         **Firmware Monitor Energi:** {{ ver or 'Belum dilaporkan' }}
-        - **PLN (`PZEM-004T #1`):** `UART1 MUX RX=17 / TX=16` langsung tanpa BSS138 (`AC 220 V L/N` wajib aktif).
-        - **Beban (`PZEM-004T #2`):** `UART1 MUX RX=33 / TX=32` langsung tanpa isolator/BSS138 (`entities.home` + `load_voltage`). Jika status `Pembacaan gagal`, cek `AC 220 V AC OUT` & uji `loadpoll`/`loaddbg` di tab **Serial Monitor**.
+        - **PLN (`PZEM-004T #1`):** `UART1 MUX RX=17 / TX=16` langsung tanpa BSS138 (`AC 220 V L/N` wajib aktif; `v2.4.3` menyertakan `grid_status`, `1×` retry transien anti-kedip `Unavailable`, dan audit `Selisih PLN − Beban`). Saat sumber PLN dengan baterai `0 W`, selisih `PLN > Load` sekitar `20–60 W` adalah rugi bypass/konsumsi internal inverter + toleransi CT; pastikan kartu `Power Grid` kustom hanya memakai `grid_*` (bukan `pv_status`/`pv_power`/`pv_current`).
+        - **Beban (`PZEM-004T #2`):** `UART1 MUX RX=33 / TX=32` langsung tanpa isolator/BSS138 (`entities.home` + `load_voltage`). Jika status `Pembacaan gagal`, cek `AC 220 V AC OUT` & uji `loadpoll`/`loaddbg` di tab **Serial Monitor**; jika ada bias CT tetap, atur `ENERGY_GRID_CT_SCALE` / `ENERGY_LOAD_CT_SCALE` di `energy_local.h`.
         - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal, shunt fisik **`200 A / 75 mV`** dengan kompensasi skala `0x0003` otomatis `v2.4.2`). Batas meter **`300 V DC`** (MPPT ILS6300 maks **`245 V DC`** — tetap cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
         - **Baterai:** dari bridge BMS (`shoto_bridge/ils6300/bank`), `+` = charge & `−` = discharge.
+  - type: grid
+    cards:
+    - type: heading
+      heading: Ringkasan Hemat Biaya PLTS ILS6300
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_savings_daily_idr
+      name: Hemat hari ini
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_savings_monthly_idr
+      name: Hemat bulan ini
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_share_monthly
+      name: Porsi beban PLTS (bulan ini)
 - title: Energi
   path: energi
   type: sections
@@ -223,10 +245,52 @@ views:
   - type: grid
     cards:
     - type: heading
+      heading: Hemat Biaya Harian PLTS ILS6300
+    - type: tile
+      entity: input_number.samoto_energy_ils6300_pln_tariff_rp
+      name: Tarif token PLN (Rp/kWh)
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_savings_daily_idr
+      name: Hemat biaya hari ini
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_saved_energy_daily
+      name: Energi PLTS ke beban
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_share_daily
+      name: Porsi beban dari PLTS
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_grid_cost_daily_idr
+      name: Biaya PLN aktual
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_baseline_cost_daily_idr
+      name: Estimasi tanpa PLTS
+  - type: grid
+    cards:
+    - type: heading
+      heading: Hemat Biaya Bulanan PLTS ILS6300
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_savings_monthly_idr
+      name: Hemat biaya bulan ini
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_saved_energy_monthly
+      name: Energi PLTS ke beban
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_plts_share_monthly
+      name: Porsi beban dari PLTS
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_grid_cost_monthly_idr
+      name: Biaya PLN aktual
+    - type: tile
+      entity: sensor.samoto_energy_ils6300_baseline_cost_monthly_idr
+      name: Estimasi tanpa PLTS
+  - type: grid
+    cards:
+    - type: heading
       heading: Catatan Counter Energi ILS6300
     - type: markdown
       content: |
         - **Total meter** membaca register kumulatif hardware PZEM (`kWh`); **Hari ini / Bulan ini / Tahun ini** dihitung oleh HA `Utility Meter` (`periodically_resetting: false`).
+        - **Metode Hemat Biaya Realistis (Rupiah):** `Energi PLTS ke beban = max(Konsumsi Beban AC − Impor PLN AC, 0)` (bukan mengalikan PV DC mentah) agar rugi inverter, siklus baterai, & energi tersimpan tidak dihitung ganda. `Estimasi tanpa PLTS = Beban × Tarif` (pembanding sebelum PLTS), `Biaya PLN aktual = Impor PLN × Tarif` (pembanding beli token), dan `Hemat biaya = Energi PLTS ke beban × Tarif` (ubah `Tarif token PLN` ke `1444.7` resmi R-1/TR `1.300–2.200 VA`, atau `~1550` incl. PPJ/admin sesuai struk beli token).
         - Saat meter timeout / offline, entitas berubah `unavailable` (**tidak** diisi `0`) agar agregasi periode tidak melonjak saat meter pulih.
         - Jika kartu tampil *Entity not found* meski `Koneksi monitor` online, pastikan `samoto_energy_ils6300.yaml` sudah dimuat di `/config/packages/` lalu lakukan **Restart Home Assistant** penuh.
 - title: Serial Monitor

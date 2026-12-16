@@ -31,8 +31,19 @@ class TestSamotoEnergy(unittest.TestCase):
                 dashboard = load_yaml_file(site_ha / "dashboards" / f"{prefix}_dashboard.yaml")
                 sensors = {item["default_entity_id"]: item for item in package["mqtt"]["sensor"]}
                 self.assertEqual(len(sensors), len(package["mqtt"]["sensor"]))
+                tmpl_sensors = {
+                    sensor["default_entity_id"]: sensor
+                    for block in package.get("template", [])
+                    for sensor in block.get("sensor", [])
+                }
                 discovery_supplied = {f"{edisc_map[t]}.{prefix}_{obj}" for t, obj in disc_items}
-                supplied = set(sensors) | {f"sensor.{key}" for key in package["utility_meter"]} | discovery_supplied
+                supplied = (
+                    set(sensors)
+                    | set(tmpl_sensors)
+                    | {f"sensor.{key}" for key in package["utility_meter"]}
+                    | {f"input_number.{key}" for key in package.get("input_number", {})}
+                    | discovery_supplied
+                )
                 self.assertFalse(all_ids & supplied)
                 all_ids.update(supplied)
 
@@ -66,12 +77,37 @@ class TestSamotoEnergy(unittest.TestCase):
                 self.assertEqual(battery["state_topic"], f"shoto_bridge/{site}/bank")
                 self.assertEqual(battery["expire_after"], 15)
                 self.assertIn("value_json.valid is sameas true", battery["availability"][1]["value_template"])
+                grid_status = sensors[f"sensor.{prefix}_grid_status"]
+                self.assertEqual(grid_status["state_topic"], f"{topics}/grid")
+                self.assertEqual(grid_status["expire_after"], 20)
+                self.assertIn("value_json.ok is sameas true", grid_status["value_template"])
                 pv_status = sensors[f"sensor.{prefix}_pv_status"]
                 self.assertEqual(pv_status["state_topic"], f"{topics}/pv")
                 self.assertEqual(pv_status["expire_after"], 20)
                 load_status = sensors[f"sensor.{prefix}_load_status"]
                 self.assertEqual(load_status["state_topic"], f"{topics}/load")
                 self.assertEqual(load_status["expire_after"], 20)
+                self.assertIn("value_json.ok is sameas true", load_status["value_template"])
+                gap_sensor = tmpl_sensors[f"sensor.{prefix}_grid_load_gap_power"]
+                bal_sensor = tmpl_sensors[f"sensor.{prefix}_grid_load_balance_status"]
+                self.assertIn("unit_of_measurement", gap_sensor["state"])
+                self.assertIn(f"{prefix}_pln_tariff_rp", package.get("input_number", {}))
+                for cycle in ("daily", "monthly"):
+                    for metric in (
+                        f"plts_saved_energy_{cycle}",
+                        f"plts_share_{cycle}",
+                        f"plts_savings_{cycle}_idr",
+                        f"grid_cost_{cycle}_idr",
+                        f"baseline_cost_{cycle}_idr",
+                    ):
+                        eid = f"sensor.{prefix}_{metric}"
+                        self.assertIn(eid, tmpl_sensors)
+                        self.assertIn(eid, dash_text)
+                        if metric.endswith("_idr"):
+                            self.assertEqual(tmpl_sensors[eid]["device_class"], "monetary")
+                            self.assertEqual(tmpl_sensors[eid]["unit_of_measurement"], "IDR")
+                            self.assertNotIn("state_class", tmpl_sensors[eid])
+                self.assertIn("unit_of_measurement", bal_sensor["state"])
                 flow_entities = dashboard["views"][0]["sections"][0]["cards"][1]["entities"]
                 self.assertEqual(flow_entities["grid"]["name"], "Grid Power")
                 self.assertEqual(flow_entities["solar"]["name"], "PV Power")
@@ -90,6 +126,9 @@ class TestSamotoEnergy(unittest.TestCase):
             self.assertIn(f"#define ENERGY_ENABLE_{channel} 0", example_cfg)
         self.assertIn("#define ENERGY_ENABLE_LOAD 1", example_cfg)
         self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", example_cfg)
+        self.assertIn("#define ENERGY_AC_TRANSIENT_RETRIES 1", example_cfg)
+        self.assertIn("#define ENERGY_GRID_CT_SCALE 1.0f", example_cfg)
+        self.assertIn("#define ENERGY_LOAD_CT_SCALE 1.0f", example_cfg)
         for site in ("ihf6200", "ils6300"):
             site_fw = REPO_ROOT / site / "firmware" / f"samoto_energy_monitor_{site}"
             settings_txt = (site_fw / "energy_settings.hpp").read_text()
@@ -101,10 +140,15 @@ class TestSamotoEnergy(unittest.TestCase):
             self.assertIn("#define ENERGY_LOAD_RX 33", settings_txt)
             self.assertIn("#define ENERGY_LOAD_TX 32", settings_txt)
             self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", settings_txt)
+            self.assertIn("#define ENERGY_AC_TRANSIENT_RETRIES 1", settings_txt)
+            self.assertIn("#define ENERGY_GRID_CT_SCALE 1.0f", settings_txt)
+            self.assertIn("#define ENERGY_LOAD_CT_SCALE 1.0f", settings_txt)
             self.assertIn("shuntCodeRatedAmps", proto_txt)
             self.assertIn("shuntScaleFactor", proto_txt)
+            self.assertIn("applyAcScale", proto_txt)
             self.assertIn("shuntCodeRatedAmps", ino_txt)
-            self.assertIn('kSwVersion[] = "2.4.2"', ino_txt)
+            self.assertIn("[BALANCE] grid=", ino_txt)
+            self.assertIn('kSwVersion[] = "2.4.3"', ino_txt)
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 profile = (firmware / "profiles" / f"{site}.h").read_text()

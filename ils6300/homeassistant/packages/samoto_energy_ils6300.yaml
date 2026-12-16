@@ -174,6 +174,17 @@ mqtt:
       unit_of_measurement: "kWh"
       value_template: >-
         {{ (value_json.energy_wh / 1000) | round(3) if value_json is mapping and value_json.energy_wh is number else none }}
+    - name: "ILS6300 Status Meter PLN"
+      unique_id: samoto_energy_ils6300_grid_status
+      default_entity_id: sensor.samoto_energy_ils6300_grid_status
+      state_topic: "samoto_energy/ils6300/grid"
+      availability_topic: "samoto_energy/ils6300/status"
+      expire_after: 20
+      device: *ils6300_meter_device
+      entity_category: diagnostic
+      value_template: >-
+        {{ 'Aktif' if (value_json is mapping and value_json.ok is sameas true) else ({'ok': 'Aktif', 'disabled': 'PLN belum diaktifkan', 'invalid_read': 'Pembacaan gagal'}.get(value_json.reason | default(''), 'Status tidak dikenal') if value_json is mapping else 'Pesan tidak valid') }}
+
     - name: "ILS6300 Status Meter PV"
       unique_id: samoto_energy_ils6300_pv_status
       default_entity_id: sensor.samoto_energy_ils6300_pv_status
@@ -194,7 +205,7 @@ mqtt:
       device: *ils6300_meter_device
       entity_category: diagnostic
       value_template: >-
-        {{ {'ok': 'Aktif', 'disabled': 'Beban belum diaktifkan', 'invalid_read': 'Pembacaan gagal'}.get(value_json.reason | default(''), 'Status tidak dikenal') if value_json is mapping else 'Pesan tidak valid' }}
+        {{ 'Aktif' if (value_json is mapping and value_json.ok is sameas true) else ({'ok': 'Aktif', 'disabled': 'Beban belum diaktifkan', 'invalid_read': 'Pembacaan gagal'}.get(value_json.reason | default(''), 'Status tidak dikenal') if value_json is mapping else 'Pesan tidak valid') }}
     - <<: &ils6300_battery
         state_topic: "shoto_bridge/ils6300/bank"
         expire_after: 15
@@ -310,3 +321,199 @@ utility_meter:
     source: sensor.samoto_energy_ils6300_pv_energy
     cycle: yearly
     periodically_resetting: false
+
+input_number:
+  samoto_energy_ils6300_pln_tariff_rp:
+    name: "ILS6300 Tarif Efektif Token PLN (Rp/kWh)"
+    initial: 1444.7
+    min: 500
+    max: 5000
+    step: 0.1
+    mode: box
+    unit_of_measurement: "Rp/kWh"
+    icon: mdi:cash-multiple
+
+template:
+  - sensor:
+      - name: "ILS6300 Selisih PLN vs Beban"
+        unique_id: samoto_energy_ils6300_grid_load_gap_power
+        default_entity_id: sensor.samoto_energy_ils6300_grid_load_gap_power
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: "W"
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_grid_power')) and is_number(states('sensor.samoto_energy_ils6300_load_power')) }}
+        state: >-
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_power') | float(0) %}
+          {% set g_w = g_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_grid_power', 'unit_of_measurement') == 'kW' else g_raw %}
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_power') | float(0) %}
+          {% set l_w = l_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_load_power', 'unit_of_measurement') == 'kW' else l_raw %}
+          {{ (g_w - l_w) | round(1) }}
+      - name: "ILS6300 Status Keseimbangan PLN"
+        unique_id: samoto_energy_ils6300_grid_load_balance_status
+        default_entity_id: sensor.samoto_energy_ils6300_grid_load_balance_status
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_grid_power')) and is_number(states('sensor.samoto_energy_ils6300_load_power')) }}
+        state: >-
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_power') | float(0) %}
+          {% set grid = g_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_grid_power', 'unit_of_measurement') == 'kW' else g_raw %}
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_power') | float(0) %}
+          {% set load = l_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_load_power', 'unit_of_measurement') == 'kW' else l_raw %}
+          {% set gap = grid - load %}
+          {% set b_raw = states('sensor.samoto_energy_ils6300_battery_power') | float(0) if is_number(states('sensor.samoto_energy_ils6300_battery_power')) else 0 %}
+          {% set bat = b_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_battery_power', 'unit_of_measurement') == 'kW' else b_raw %}
+          {% set p_raw = states('sensor.samoto_energy_ils6300_pv_power') | float(0) if is_number(states('sensor.samoto_energy_ils6300_pv_power')) else 0 %}
+          {% set pv = p_raw * 1000 if state_attr('sensor.samoto_energy_ils6300_pv_power', 'unit_of_measurement') == 'kW' else p_raw %}
+          {% if grid < 5 %}
+            PLN Standby / Off-Grid
+          {% elif bat > 50 %}
+            PLN + Charging Baterai
+          {% elif bat < -50 %}
+            PLN + Discharge Baterai
+          {% elif pv > 50 %}
+            PLN + Kontribusi PV
+          {% elif gap >= -20 and gap <= 80 %}
+            Normal (Rugi bypass inverter & CT)
+          {% elif gap > 80 %}
+            Selisih Tinggi (Cek beban AC IN / CT)
+          {% else %}
+            Anomali (Load > PLN saat Baterai 0 W)
+          {% endif %}
+      - name: "ILS6300 Hemat Energi PLTS (Hari Ini)"
+        unique_id: samoto_energy_ils6300_plts_saved_energy_daily
+        default_entity_id: sensor.samoto_energy_ils6300_plts_saved_energy_daily
+        device_class: energy
+        unit_of_measurement: "kWh"
+        icon: mdi:solar-power-variant-outline
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_daily')) and is_number(states('sensor.samoto_energy_ils6300_grid_daily')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_daily') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_daily', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_daily') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_daily', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {{ [l_kwh - g_kwh, 0] | max | round(2) }}
+      - name: "ILS6300 Porsi Beban PLTS (Hari Ini)"
+        unique_id: samoto_energy_ils6300_plts_share_daily
+        default_entity_id: sensor.samoto_energy_ils6300_plts_share_daily
+        unit_of_measurement: "%"
+        icon: mdi:percent-outline
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_daily')) and is_number(states('sensor.samoto_energy_ils6300_grid_daily')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_daily') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_daily', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_daily') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_daily', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set saved = [l_kwh - g_kwh, 0] | max %}
+          {{ ([(saved / l_kwh) * 100, 100] | min | round(1)) if l_kwh > 0.01 else 0.0 }}
+      - name: "ILS6300 Hemat Biaya PLTS (Hari Ini)"
+        unique_id: samoto_energy_ils6300_plts_savings_daily_idr
+        default_entity_id: sensor.samoto_energy_ils6300_plts_savings_daily_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:piggy-bank-outline
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_daily')) and is_number(states('sensor.samoto_energy_ils6300_grid_daily')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_daily') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_daily', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_daily') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_daily', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (([l_kwh - g_kwh, 0] | max) * tariff) | round(0) | int }}
+      - name: "ILS6300 Biaya PLN Aktual (Hari Ini)"
+        unique_id: samoto_energy_ils6300_grid_cost_daily_idr
+        default_entity_id: sensor.samoto_energy_ils6300_grid_cost_daily_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:transmission-tower
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_grid_daily')) }}
+        state: >-
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_daily') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_daily', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (g_kwh * tariff) | round(0) | int }}
+      - name: "ILS6300 Estimasi Tanpa PLTS (Hari Ini)"
+        unique_id: samoto_energy_ils6300_baseline_cost_daily_idr
+        default_entity_id: sensor.samoto_energy_ils6300_baseline_cost_daily_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:cash-clock
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_daily')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_daily') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_daily', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (l_kwh * tariff) | round(0) | int }}
+      - name: "ILS6300 Hemat Energi PLTS (Bulan Ini)"
+        unique_id: samoto_energy_ils6300_plts_saved_energy_monthly
+        default_entity_id: sensor.samoto_energy_ils6300_plts_saved_energy_monthly
+        device_class: energy
+        unit_of_measurement: "kWh"
+        icon: mdi:solar-power-variant
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_monthly')) and is_number(states('sensor.samoto_energy_ils6300_grid_monthly')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_monthly') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_monthly', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_monthly') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_monthly', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {{ [l_kwh - g_kwh, 0] | max | round(2) }}
+      - name: "ILS6300 Porsi Beban PLTS (Bulan Ini)"
+        unique_id: samoto_energy_ils6300_plts_share_monthly
+        default_entity_id: sensor.samoto_energy_ils6300_plts_share_monthly
+        unit_of_measurement: "%"
+        icon: mdi:percent
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_monthly')) and is_number(states('sensor.samoto_energy_ils6300_grid_monthly')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_monthly') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_monthly', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_monthly') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_monthly', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set saved = [l_kwh - g_kwh, 0] | max %}
+          {{ ([(saved / l_kwh) * 100, 100] | min | round(1)) if l_kwh > 0.01 else 0.0 }}
+      - name: "ILS6300 Hemat Biaya PLTS (Bulan Ini)"
+        unique_id: samoto_energy_ils6300_plts_savings_monthly_idr
+        default_entity_id: sensor.samoto_energy_ils6300_plts_savings_monthly_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:piggy-bank
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_monthly')) and is_number(states('sensor.samoto_energy_ils6300_grid_monthly')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_monthly') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_monthly', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_monthly') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_monthly', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (([l_kwh - g_kwh, 0] | max) * tariff) | round(0) | int }}
+      - name: "ILS6300 Biaya PLN Aktual (Bulan Ini)"
+        unique_id: samoto_energy_ils6300_grid_cost_monthly_idr
+        default_entity_id: sensor.samoto_energy_ils6300_grid_cost_monthly_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:transmission-tower
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_grid_monthly')) }}
+        state: >-
+          {% set g_raw = states('sensor.samoto_energy_ils6300_grid_monthly') | float(0) %}
+          {% set g_kwh = (g_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_grid_monthly', 'unit_of_measurement') == 'Wh' else g_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (g_kwh * tariff) | round(0) | int }}
+      - name: "ILS6300 Estimasi Tanpa PLTS (Bulan Ini)"
+        unique_id: samoto_energy_ils6300_baseline_cost_monthly_idr
+        default_entity_id: sensor.samoto_energy_ils6300_baseline_cost_monthly_idr
+        device_class: monetary
+        unit_of_measurement: "IDR"
+        icon: mdi:cash-clock
+        availability: >-
+          {{ is_number(states('sensor.samoto_energy_ils6300_load_monthly')) }}
+        state: >-
+          {% set l_raw = states('sensor.samoto_energy_ils6300_load_monthly') | float(0) %}
+          {% set l_kwh = (l_raw / 1000) if state_attr('sensor.samoto_energy_ils6300_load_monthly', 'unit_of_measurement') == 'Wh' else l_raw %}
+          {% set tariff = states('input_number.samoto_energy_ils6300_pln_tariff_rp') | float(1444.7) %}
+          {{ (l_kwh * tariff) | round(0) | int }}

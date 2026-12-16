@@ -59,7 +59,7 @@ static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Seri
 
 namespace {
 
-constexpr char kSwVersion[] = "2.4.2";
+constexpr char kSwVersion[] = "2.4.3";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -290,6 +290,7 @@ void selectUart1(Uart1Owner target) {
         return;
     }
     const int8_t prevTxPin = uart1TxPin;
+    pinMode(rxPin, INPUT_PULLUP);
     if (!Serial1) {
         pinMode(txPin, OUTPUT);
         digitalWrite(txPin, HIGH);
@@ -307,7 +308,7 @@ void selectUart1(Uart1Owner target) {
         pinMode(prevTxPin, OUTPUT);
         digitalWrite(prevTxPin, HIGH);
     }
-    delay(2);
+    delay(4);
     while (Serial1.available()) Serial1.read();
     uart1Owner = target;
     uart1RxPin = rxPin;
@@ -531,13 +532,14 @@ void publishPzemError(const char* channel, ChannelDiag& diag, uint8_t address, e
 }
 
 void publishAc(const PzemReply& reply, const char* channel, ChannelDiag& diag,
-               uint8_t address, bool emitMqtt, bool forceConsole = false) {
+               uint8_t address, bool emitMqtt, bool forceConsole = false, float ctScale = 1.0f) {
     energy::Sample sample;
     if (reply.error || !energy::decodeAc(reply.frame, reply.size, address, sample)) {
         publishPzemError(channel, diag, address, energy::Read::Ac, reply,
                          "invalid_read", "out_of_range", emitMqtt, forceConsole);
         return;
     }
+    energy::applyAcScale(sample, ctScale);
     recordSuccess(diag, reply.frame[0], sample, reply.rttMs);
     diag.lastAlarm = energy::decodeAcAlarm(reply.frame, reply.size);
 
@@ -599,6 +601,8 @@ enum PollState : uint8_t {
 PollState pollState = POLL_IDLE;
 AsyncPzemTx pollTx;
 uint32_t pvGapStartMs = 0;
+uint8_t gridPollRetry = 0;
+uint8_t loadPollRetry = 0;
 
 void abortAsyncPoll() {
     if (pollTx.active && pollTx.port) {
@@ -606,6 +610,8 @@ void abortAsyncPoll() {
     }
     pollTx = AsyncPzemTx{};
     pollState = POLL_IDLE;
+    gridPollRetry = 0;
+    loadPollRetry = 0;
 }
 
 void finishCycle() {
@@ -653,9 +659,10 @@ void printLoadDebugLine(uint32_t rttMs) {
 
 void startLoadStage() {
 #if ENERGY_ENABLE_LOAD
+    loadPollRetry = 0;
     ensureLoadUart();
     if (!beginPzemTx(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, loadDebug, pollTx)) {
-        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug);
+        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug, kLoadCtScale);
         if (loadDebug) printLoadDebugLine(pollTx.reply.rttMs);
         startPvStage();
         return;
@@ -672,10 +679,12 @@ void startLoadStage() {
 
 void runPollCycle() {
     if (pollState == POLL_IDLE) {
+        gridPollRetry = 0;
+        loadPollRetry = 0;
         if (ENERGY_ENABLE_GRID) {
             ensureGridUart();
             if (!beginPzemTx(Serial1, energy::Read::Ac, ENERGY_GRID_ADDR, -1, &gridDiag, false, pollTx)) {
-                publishAc(pollTx.reply, "grid", gridDiag, ENERGY_GRID_ADDR, true);
+                publishAc(pollTx.reply, "grid", gridDiag, ENERGY_GRID_ADDR, true, false, kGridCtScale);
                 startLoadStage();
                 return;
             }
@@ -692,14 +701,46 @@ void runPollCycle() {
 
     if (pollState == POLL_GRID_RX) {
         if (!stepPzemRx(pollTx, false)) return;
-        publishAc(pollTx.reply, "grid", gridDiag, ENERGY_GRID_ADDR, true);
+        energy::Sample acSample;
+        const bool ok = !pollTx.reply.error &&
+                        energy::decodeAc(pollTx.reply.frame, pollTx.reply.size, ENERGY_GRID_ADDR, acSample);
+        if (!ok && gridPollRetry < kAcTransientRetries) {
+            gridPollRetry++;
+            if (autoLog) {
+                Serial.printf("[PZEM] grid transient err=%s (retry %u/%u)\n",
+                              pollTx.reply.error ? pollTx.reply.error : "decode",
+                              static_cast<unsigned>(gridPollRetry),
+                              static_cast<unsigned>(kAcTransientRetries));
+            }
+            ensureGridUart();
+            if (beginPzemTx(Serial1, energy::Read::Ac, ENERGY_GRID_ADDR, -1, &gridDiag, false, pollTx)) {
+                return;
+            }
+        }
+        publishAc(pollTx.reply, "grid", gridDiag, ENERGY_GRID_ADDR, true, false, kGridCtScale);
         startLoadStage();
         return;
     }
 
     if (pollState == POLL_LOAD_RX) {
         if (!stepPzemRx(pollTx, loadDebug)) return;
-        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug);
+        energy::Sample acSample;
+        const bool ok = !pollTx.reply.error &&
+                        energy::decodeAc(pollTx.reply.frame, pollTx.reply.size, ENERGY_LOAD_ADDR, acSample);
+        if (!ok && loadPollRetry < kAcTransientRetries) {
+            loadPollRetry++;
+            if (autoLog || loadDebug) {
+                Serial.printf("[PZEM] load transient err=%s (retry %u/%u)\n",
+                              pollTx.reply.error ? pollTx.reply.error : "decode",
+                              static_cast<unsigned>(loadPollRetry),
+                              static_cast<unsigned>(kAcTransientRetries));
+            }
+            ensureLoadUart();
+            if (beginPzemTx(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, loadDebug, pollTx)) {
+                return;
+            }
+        }
+        publishAc(pollTx.reply, "load", loadDiag, ENERGY_LOAD_ADDR, true, loadDebug, kLoadCtScale);
         if (loadDebug) printLoadDebugLine(pollTx.reply.rttMs);
         startPvStage();
         return;
@@ -1126,6 +1167,13 @@ void printStatus() {
                       static_cast<unsigned long>(ageMs(now, loadDiag.lastOkMs)));
     }
     Serial.println();
+
+    if (gridDiag.hasValid && loadDiag.hasValid) {
+        const float deltaW = gridDiag.lastSample.powerW - loadDiag.lastSample.powerW;
+        Serial.printf("[BALANCE] grid=%.1fW load=%.1fW delta=%+.1fW (scale grid=%.3f load=%.3f)\n",
+                      gridDiag.lastSample.powerW, loadDiag.lastSample.powerW, deltaW,
+                      static_cast<double>(kGridCtScale), static_cast<double>(kLoadCtScale));
+    }
 }
 
 void printChannelDiag(const char* name, const char* uartInfo, const ChannelDiag& d, uint32_t now) {
@@ -1192,7 +1240,7 @@ void probeGridCli(uint8_t addr) {
                   static_cast<unsigned>(addr), activeGridRx(), activeGridTx(),
                   gridPinsSwapped ? " SWAPPED" : "");
     const PzemReply reply = readPzem(Serial1, energy::Read::Ac, addr, -1, &gridDiag, true);
-    publishAc(reply, "grid", gridDiag, addr, false, true);
+    publishAc(reply, "grid", gridDiag, addr, false, true, kGridCtScale);
     if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
         Serial.printf("[CHECKLIST PLN] 0 byte masuk -> cek kabel 5V/GND/RX%d/TX%d (tanpa BSS138), AC 220V L/N, atau coba 'gridswap'.\n",
                       activeGridRx(), activeGridTx());
@@ -1229,7 +1277,7 @@ void probeLoadCli(uint8_t addr) {
                   static_cast<unsigned>(addr), activeLoadRx(), activeLoadTx(),
                   loadPinsSwapped ? " SWAPPED" : "");
     const PzemReply reply = readPzem(Serial1, energy::Read::Ac, addr, -1, &loadDiag, true);
-    publishAc(reply, "load", loadDiag, addr, false, true);
+    publishAc(reply, "load", loadDiag, addr, false, true, kLoadCtScale);
     printLoadDebugLine(reply.rttMs);
     if (reply.error && std::strcmp(reply.error, "timeout") == 0) {
         Serial.printf("[CHECKLIST LOAD] 0 byte masuk -> cek kabel 5V/GND/RX%d/TX%d (tanpa isolator/BSS138), AC 220V L/N AC OUT, atau coba 'loadswap'.\n",
@@ -1243,7 +1291,7 @@ void pollLoadOnlyNow() {
                   static_cast<unsigned>(ENERGY_LOAD_ADDR), activeLoadRx(), activeLoadTx(),
                   loadPinsSwapped ? " SWAPPED" : "");
     const PzemReply reply = readPzem(Serial1, energy::Read::Ac, ENERGY_LOAD_ADDR, -1, &loadDiag, true);
-    publishAc(reply, "load", loadDiag, ENERGY_LOAD_ADDR, ENERGY_ENABLE_LOAD != 0, true);
+    publishAc(reply, "load", loadDiag, ENERGY_LOAD_ADDR, ENERGY_ENABLE_LOAD != 0, true, kLoadCtScale);
     printLoadDebugLine(reply.rttMs);
 }
 
