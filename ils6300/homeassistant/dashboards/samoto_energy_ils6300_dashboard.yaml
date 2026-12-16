@@ -174,7 +174,7 @@ views:
         **Firmware Monitor Energi:** {{ ver or 'Belum dilaporkan' }}
         - **PLN (`PZEM-004T #1`):** `UART1 MUX RX=17 / TX=16` langsung tanpa BSS138 (`AC 220 V L/N` wajib aktif; `v2.4.3` menyertakan `grid_status`, `1×` retry transien anti-kedip `Unavailable`, dan audit `Selisih PLN − Beban`). Saat sumber PLN dengan baterai `0 W`, selisih `PLN > Load` sekitar `20–60 W` adalah rugi bypass/konsumsi internal inverter + toleransi CT; pastikan kartu `Power Grid` kustom hanya memakai `grid_*` (bukan `pv_status`/`pv_power`/`pv_current`).
         - **Beban (`PZEM-004T #2`):** `UART1 MUX RX=33 / TX=32` langsung tanpa isolator/BSS138 (`entities.home` + `load_voltage`). Jika status `Pembacaan gagal`, cek `AC 220 V AC OUT` & uji `loadpoll`/`loaddbg` di tab **Serial Monitor**; jika ada bias CT tetap, atur `ENERGY_GRID_CT_SCALE` / `ENERGY_LOAD_CT_SCALE` di `energy_local.h`.
-        - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal, shunt fisik **`200 A / 75 mV`** dengan kompensasi skala `0x0003` otomatis `v2.4.2`). Batas meter **`300 V DC`** (MPPT ILS6300 maks **`245 V DC`** — tetap cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
+        - **PV (`PZEM-017`):** `UART2 RX=19 / TX=18` (`XY-K485`, catu `5 V` port RS485 eksternal, shunt fisik **`200 A / 75 mV`** dengan kompensasi skala `0x0003` otomatis `v2.4.2`; default pin `RX19/TX18` diseragamkan di kedua model pada `v2.4.4`). Batas meter **`300 V DC`** (MPPT ILS6300 maks **`245 V DC`** — tetap cek `Voc` dingin); `< 7 V DC` saat malam tampil `unavailable`.
         - **Baterai:** dari bridge BMS (`shoto_bridge/ils6300/bank`), `+` = charge & `−` = discharge.
   - type: grid
     cards:
