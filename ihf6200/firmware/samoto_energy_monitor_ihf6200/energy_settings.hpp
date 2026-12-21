@@ -52,12 +52,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
               ENERGY_PV_ADDR >= 1 && ENERGY_PV_ADDR <= 0xF8,
               "PZEM address must be a unicast address or the single-meter general address");
 
-// PLN PZEM-004T tanpa BSS138 (wiring aktual: 5V<->5V, GND<->GND, PZEM TX<->GPIO17 (RX1), PZEM RX<->GPIO16 (TX1))
+// PLN PZEM-004T tanpa BSS138 (wiring aktual: 5V<->5V, GND<->GND, PZEM TX<->GPIO33 (RX1), PZEM RX<->GPIO32 (TX1))
 #ifndef ENERGY_GRID_RX
-#define ENERGY_GRID_RX 17
+#define ENERGY_GRID_RX 33
 #endif
 #ifndef ENERGY_GRID_TX
-#define ENERGY_GRID_TX 16
+#define ENERGY_GRID_TX 32
 #endif
 // Default pin PV per model diambil dari profiles/<site>.h (wiring aktual tiap unit berbeda).
 #ifndef ENERGY_PV_RX
@@ -75,12 +75,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_PV_SHUNT_AMPS
 #define ENERGY_PV_SHUNT_AMPS 200
 #endif
-// Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, PZEM TX<->GPIO33 (RX1), PZEM RX<->GPIO32 (TX1))
+// Beban AC OUT PZEM-004T tanpa isolator / BSS138 (5V<->5V, GND<->GND, PZEM TX<->GPIO17 (RX1), PZEM RX<->GPIO16 (TX1))
 #ifndef ENERGY_LOAD_RX
-#define ENERGY_LOAD_RX 33
+#define ENERGY_LOAD_RX 17
 #endif
 #ifndef ENERGY_LOAD_TX
-#define ENERGY_LOAD_TX 32
+#define ENERGY_LOAD_TX 16
 #endif
 #ifndef ENERGY_REPLY_TIMEOUT_MS
 #define ENERGY_REPLY_TIMEOUT_MS 600

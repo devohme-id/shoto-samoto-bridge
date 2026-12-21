@@ -7,7 +7,7 @@ Folder ini berisi seluruh artefak khusus inverter **Samoto `IHF6200`** (`3-Pack 
 | Peran | Sketch | Topik MQTT |
 |---|---|---|
 | **ESP32 A — BMS Bridge** | [shoto_samoto_bridge_ihf6200.ino](firmware/shoto_samoto_bridge_ihf6200/shoto_samoto_bridge_ihf6200.ino) | `shoto_bridge/ihf6200` (`220` entitas HA pada `v3.6.0`, Serial Monitor CLI HA, + Display SOC OLED `0.96"` I2C `SDA21/SCL22`) |
-| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,load,pv,console}` (`8` entitas Discovery + paket energi `grid_status`/`grid_load_gap` + retry transien `UART1 MUX` + auto-scale shunt PV `200 A / 75 mV` pada `v2.4.6`) |
+| **ESP32 B — Monitor Energi** | [samoto_energy_monitor_ihf6200.ino](firmware/samoto_energy_monitor_ihf6200/samoto_energy_monitor_ihf6200.ino) | `samoto_energy/ihf6200/{status,grid,load,pv,console}` (`8` entitas Discovery + paket energi `grid_status`/`grid_load_gap` + retry transien `UART1 MUX` + auto-scale shunt PV `200 A / 75 mV` + `PLN RX33/TX32` & `LOAD RX17/TX16` pada `v2.4.7`) |
 
 Sketch bridge membaca firmware bersama melalui symlink. Pada konfigurasi bawaan, Serial Monitor menampilkan `Inverter=IHF6200`, `PollPacks=3` dan `MaxChargeSOC=99%` jika batas SOC belum pernah disetel.
 

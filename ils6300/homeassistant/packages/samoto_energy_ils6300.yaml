@@ -275,50 +275,82 @@ mqtt:
       value_template: >-
         {% set p = value_json.p if value_json is mapping and value_json.p is number else none %} {{ ('Charging' if p > 0 else 'Discharging' if p < 0 else 'Idle') if p is not none else none }}
 
+sensor:
+  - platform: integration
+    name: samoto_energy_ils6300_grid_energy_integrated
+    unique_id: samoto_energy_ils6300_grid_energy_integrated
+    source: sensor.samoto_energy_ils6300_grid_power
+    unit_prefix: k
+    unit_time: h
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 1
+  - platform: integration
+    name: samoto_energy_ils6300_load_energy_integrated
+    unique_id: samoto_energy_ils6300_load_energy_integrated
+    source: sensor.samoto_energy_ils6300_load_power
+    unit_prefix: k
+    unit_time: h
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 1
+  - platform: integration
+    name: samoto_energy_ils6300_pv_energy_integrated
+    unique_id: samoto_energy_ils6300_pv_energy_integrated
+    source: sensor.samoto_energy_ils6300_pv_power
+    unit_prefix: k
+    unit_time: h
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 1
+
 utility_meter:
   samoto_energy_ils6300_grid_daily:
     unique_id: samoto_energy_ils6300_grid_daily
-    source: sensor.samoto_energy_ils6300_grid_energy
+    source: sensor.samoto_energy_ils6300_grid_energy_integrated
     cycle: daily
     periodically_resetting: false
   samoto_energy_ils6300_grid_monthly:
     unique_id: samoto_energy_ils6300_grid_monthly
-    source: sensor.samoto_energy_ils6300_grid_energy
+    source: sensor.samoto_energy_ils6300_grid_energy_integrated
     cycle: monthly
     periodically_resetting: false
   samoto_energy_ils6300_grid_yearly:
     unique_id: samoto_energy_ils6300_grid_yearly
-    source: sensor.samoto_energy_ils6300_grid_energy
+    source: sensor.samoto_energy_ils6300_grid_energy_integrated
     cycle: yearly
     periodically_resetting: false
   samoto_energy_ils6300_load_daily:
     unique_id: samoto_energy_ils6300_load_daily
-    source: sensor.samoto_energy_ils6300_load_energy
+    source: sensor.samoto_energy_ils6300_load_energy_integrated
     cycle: daily
     periodically_resetting: false
   samoto_energy_ils6300_load_monthly:
     unique_id: samoto_energy_ils6300_load_monthly
-    source: sensor.samoto_energy_ils6300_load_energy
+    source: sensor.samoto_energy_ils6300_load_energy_integrated
     cycle: monthly
     periodically_resetting: false
   samoto_energy_ils6300_load_yearly:
     unique_id: samoto_energy_ils6300_load_yearly
-    source: sensor.samoto_energy_ils6300_load_energy
+    source: sensor.samoto_energy_ils6300_load_energy_integrated
     cycle: yearly
     periodically_resetting: false
   samoto_energy_ils6300_pv_daily:
     unique_id: samoto_energy_ils6300_pv_daily
-    source: sensor.samoto_energy_ils6300_pv_energy
+    source: sensor.samoto_energy_ils6300_pv_energy_integrated
     cycle: daily
     periodically_resetting: false
   samoto_energy_ils6300_pv_monthly:
     unique_id: samoto_energy_ils6300_pv_monthly
-    source: sensor.samoto_energy_ils6300_pv_energy
+    source: sensor.samoto_energy_ils6300_pv_energy_integrated
     cycle: monthly
     periodically_resetting: false
   samoto_energy_ils6300_pv_yearly:
     unique_id: samoto_energy_ils6300_pv_yearly
-    source: sensor.samoto_energy_ils6300_pv_energy
+    source: sensor.samoto_energy_ils6300_pv_energy_integrated
     cycle: yearly
     periodically_resetting: false
 

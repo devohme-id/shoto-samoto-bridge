@@ -59,7 +59,7 @@ static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Seri
 
 namespace {
 
-constexpr char kSwVersion[] = "2.4.6";
+constexpr char kSwVersion[] = "2.4.7";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -1081,13 +1081,13 @@ void printHelp() {
     Serial.println("  diag             : Diagnosa rinci counter, RTT, shunt, TX/RX hex & checklist hardware");
     Serial.printf("  grid [addr]      : Uji baca 1x PZEM-004T PLN (UART1 RX%d/TX%d, 9600 8N1)\n",
                   activeGridRx(), activeGridTx());
-    Serial.println("  gridswap         : Tukar RX<->TX PLN (17<->16) di software tanpa lepas solder");
+    Serial.println("  gridswap         : Tukar RX<->TX PLN (33<->32) di software tanpa lepas solder");
     Serial.println("  gridburst        : Kirim 25x request read-only PLN untuk cek wiring/RX/TX");
     Serial.printf("  load [addr]      : Uji baca 1x PZEM-004T Beban AC OUT (UART1 mux RX%d/TX%d, 9600 8N1)\n",
                   activeLoadRx(), activeLoadTx());
     Serial.println("  loadpoll         : Poll LOAD power sekarang + publish MQTT + tampilkan raw frame");
     Serial.println("  loaddbg          : Toggle debug LIVE khusus LOAD power ([RAW TX]/[RAW RX] + [LOAD DBG])");
-    Serial.println("  loadswap         : Tukar RX<->TX LOAD (33<->32) di software tanpa lepas solder");
+    Serial.println("  loadswap         : Tukar RX<->TX LOAD (17<->16) di software tanpa lepas solder");
     Serial.println("  loadburst        : Kirim 25x request read-only LOAD untuk cek wiring/RX/TX");
     Serial.printf("  pv [addr]        : Uji baca 1x PZEM-017 PV (UART2 RX%d/TX%d, 9600 8N2)\n",
                   activePvRx(), activePvTx());

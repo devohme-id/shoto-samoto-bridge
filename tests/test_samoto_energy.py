@@ -67,9 +67,21 @@ class TestSamotoEnergy(unittest.TestCase):
                     self.assertEqual(sensors[source]["device_class"], "energy")
                     self.assertEqual(sensors[source]["state_class"], "total_increasing")
                     self.assertEqual(sensors[source]["unit_of_measurement"], "kWh")
+                    int_sensors = {
+                        item["name"]: item
+                        for item in package.get("sensor", [])
+                        if item.get("platform") == "integration"
+                    }
+                    int_name = f"{prefix}_{channel}_energy_integrated"
+                    self.assertIn(int_name, int_sensors)
+                    self.assertEqual(int_sensors[int_name]["source"], f"sensor.{prefix}_{channel}_power")
+                    self.assertEqual(int_sensors[int_name]["method"], "left")
+                    self.assertEqual(int_sensors[int_name]["unit_prefix"], "k")
+                    self.assertEqual(int_sensors[int_name]["unit_time"], "h")
+                    self.assertEqual(int_sensors[int_name]["max_sub_interval"], {"minutes": 1})
                     for cycle in ("daily", "monthly", "yearly"):
                         meter = package["utility_meter"][f"{prefix}_{channel}_{cycle}"]
-                        self.assertEqual(meter["source"], source)
+                        self.assertEqual(meter["source"], f"sensor.{int_name}")
                         self.assertEqual(meter["cycle"], cycle)
                         self.assertFalse(meter["periodically_resetting"])
 
@@ -135,10 +147,10 @@ class TestSamotoEnergy(unittest.TestCase):
             proto_txt = (site_fw / "pzem_protocol.hpp").read_text()
             ino_txt = (site_fw / "energy_monitor_source.hpp").read_text()
             self.assertIn("#define ENERGY_ENABLE_LOAD 1", settings_txt)
-            self.assertIn("#define ENERGY_GRID_RX 17", settings_txt)
-            self.assertIn("#define ENERGY_GRID_TX 16", settings_txt)
-            self.assertIn("#define ENERGY_LOAD_RX 33", settings_txt)
-            self.assertIn("#define ENERGY_LOAD_TX 32", settings_txt)
+            self.assertIn("#define ENERGY_GRID_RX 33", settings_txt)
+            self.assertIn("#define ENERGY_GRID_TX 32", settings_txt)
+            self.assertIn("#define ENERGY_LOAD_RX 17", settings_txt)
+            self.assertIn("#define ENERGY_LOAD_TX 16", settings_txt)
             self.assertIn("#define ENERGY_PV_RX kDefaultPvRx", settings_txt)
             self.assertIn("#define ENERGY_PV_TX kDefaultPvTx", settings_txt)
             self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", settings_txt)
@@ -150,7 +162,7 @@ class TestSamotoEnergy(unittest.TestCase):
             self.assertIn("applyAcScale", proto_txt)
             self.assertIn("shuntCodeRatedAmps", ino_txt)
             self.assertIn("[BALANCE] grid=", ino_txt)
-            self.assertIn('kSwVersion[] = "2.4.6"', ino_txt)
+            self.assertIn('kSwVersion[] = "2.4.7"', ino_txt)
             self.assertIn("pvNoteFailure()", ino_txt)
             profile_txt = (site_fw / "profiles" / f"{site}.h").read_text()
             # Hasil uji live ILS6300 dipakai konsisten di kedua model: PV RX=18 / TX=19

@@ -12,8 +12,8 @@
 #define ENERGY_MQTT_USER ""
 #define ENERGY_MQTT_PASSWORD ""
 
-// Meter beban AC OUT (PZEM-004T tanpa isolator/BSS138 di RX=GPIO33, TX=GPIO32) aktif secara default.
-// PLN: RX=GPIO17, TX=GPIO16. Mulai komisioning PLN & PV dari 0 terlebih dahulu bila meter belum terpasang.
+// Meter beban AC OUT (PZEM-004T tanpa isolator/BSS138 di RX=GPIO17, TX=GPIO16) aktif secara default.
+// PLN: RX=GPIO33, TX=GPIO32. Mulai komisioning PLN & PV dari 0 terlebih dahulu bila meter belum terpasang.
 #ifndef ENERGY_ENABLE_GRID
 #define ENERGY_ENABLE_GRID 0
 #endif
