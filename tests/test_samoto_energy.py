@@ -139,8 +139,8 @@ class TestSamotoEnergy(unittest.TestCase):
             self.assertIn("#define ENERGY_GRID_TX 16", settings_txt)
             self.assertIn("#define ENERGY_LOAD_RX 33", settings_txt)
             self.assertIn("#define ENERGY_LOAD_TX 32", settings_txt)
-            self.assertIn("#define ENERGY_PV_RX 19", settings_txt)
-            self.assertIn("#define ENERGY_PV_TX 18", settings_txt)
+            self.assertIn("#define ENERGY_PV_RX kDefaultPvRx", settings_txt)
+            self.assertIn("#define ENERGY_PV_TX kDefaultPvTx", settings_txt)
             self.assertIn("#define ENERGY_PV_SHUNT_AMPS 200", settings_txt)
             self.assertIn("#define ENERGY_AC_TRANSIENT_RETRIES 1", settings_txt)
             self.assertIn("#define ENERGY_GRID_CT_SCALE 1.0f", settings_txt)
@@ -150,7 +150,12 @@ class TestSamotoEnergy(unittest.TestCase):
             self.assertIn("applyAcScale", proto_txt)
             self.assertIn("shuntCodeRatedAmps", ino_txt)
             self.assertIn("[BALANCE] grid=", ino_txt)
-            self.assertIn('kSwVersion[] = "2.4.4"', ino_txt)
+            self.assertIn('kSwVersion[] = "2.4.6"', ino_txt)
+            self.assertIn("pvNoteFailure()", ino_txt)
+            profile_txt = (site_fw / "profiles" / f"{site}.h").read_text()
+            # Hasil uji live ILS6300 dipakai konsisten di kedua model: PV RX=18 / TX=19
+            self.assertIn("kDefaultPvRx = 18", profile_txt)
+            self.assertIn("kDefaultPvTx = 19", profile_txt)
         for site in ("ihf6200", "ils6300"):
             with self.subTest(site=site):
                 profile = (firmware / "profiles" / f"{site}.h").read_text()

@@ -59,7 +59,7 @@ static EnergyConsoleSerialTee<decltype(::Serial)> g_energy_console_serial(::Seri
 
 namespace {
 
-constexpr char kSwVersion[] = "2.4.4";
+constexpr char kSwVersion[] = "2.4.6";
 constexpr unsigned kBaud = 9600;
 constexpr unsigned kConsoleBaud = 115200;
 constexpr int8_t kConsoleRx = 3;
@@ -85,6 +85,9 @@ bool gridPinsSwapped = false;
 bool loadPinsSwapped = false;
 bool pvUartReady = false;
 bool pvPinsSwapped = false;
+uint8_t pvFailStreak = 0;
+uint32_t pvRecoveryCount = 0;
+uint32_t pvLastRecoveryMs = 0;
 
 inline int8_t activeGridRx() { return gridPinsSwapped ? kGridTx : kGridRx; }
 inline int8_t activeGridTx() { return gridPinsSwapped ? kGridRx : kGridTx; }
@@ -329,8 +332,36 @@ void ensurePvUart() {
         digitalWrite(kPvDirection, LOW);
     }
     if (pvUartReady) return;
+    pinMode(activePvRx(), INPUT_PULLUP);
+    pinMode(activePvTx(), OUTPUT);
+    digitalWrite(activePvTx(), HIGH);
     Serial2.begin(kBaud, SERIAL_8N2, activePvRx(), activePvTx());
     pvUartReady = true;
+}
+
+void pvNoteFailure() {
+    if (pvFailStreak < 255u) ++pvFailStreak;
+    const uint32_t now = millis();
+    if (pvFailStreak < 2u) return;
+    if (pvLastRecoveryMs != 0u && now - pvLastRecoveryMs < 30000u) return;
+    pvFailStreak = 0;
+    pvLastRecoveryMs = now;
+    ++pvRecoveryCount;
+    while (Serial2.available()) Serial2.read();
+    Serial2.end();
+    pvUartReady = false;
+    pinMode(activePvRx(), INPUT_PULLUP);
+    pinMode(activePvTx(), OUTPUT);
+    digitalWrite(activePvTx(), LOW);
+    delay(5);
+    digitalWrite(activePvTx(), HIGH);
+    delay(5);
+    ensurePvUart();
+    if (autoLog) {
+        Serial.printf("[PZEM] pv auto-recovery #%lu UART2 RX=%d TX=%d\n",
+                      static_cast<unsigned long>(pvRecoveryCount),
+                      activePvRx(), activePvTx());
+    }
 }
 
 struct AsyncPzemTx {
@@ -385,9 +416,19 @@ bool beginPzemTx(HardwareSerial& port, energy::Read request, uint8_t address,
         return false;
     }
 
-    // Buang 1 byte noise turnaround (0xFF/0x00) dari transceiver auto-direction RS485
-    delay(2);
-    while (port.available()) port.read();
+    // Buang hanya byte noise turnaround (0xFF/0x00) tanpa membuang awal respons Modbus
+    const uint32_t noiseStart = millis();
+    while (millis() - noiseStart < 2u) {
+        if (port.available()) {
+            const int b = port.peek();
+            if (b == 0xFF || b == 0x00) {
+                port.read();
+                continue;
+            }
+            break;
+        }
+        yield();
+    }
 
     txOut.startedMs = started;
     txOut.active = true;
@@ -631,6 +672,7 @@ void startPvStage() {
         return;
     }
     if (!beginPzemTx(Serial2, energy::Read::PvShunt, ENERGY_PV_ADDR, kPvDirection, &pvDiag, false, pollTx)) {
+        pvNoteFailure();
         publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::PvShunt, pollTx.reply,
                          "shunt_unreadable", pollTx.reply.error ? pollTx.reply.error : "tx_failed", true, false);
         finishCycle();
@@ -752,6 +794,7 @@ void runPollCycle() {
         uint16_t shuntCode = 0;
         if (pollTx.reply.error || !energy::decodePvShuntCode(pollTx.reply.frame, pollTx.reply.size, ENERGY_PV_ADDR, shuntCode)) {
             pvDiag.hasShunt = false;
+            pvNoteFailure();
             publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::PvShunt, pollTx.reply,
                              "shunt_unreadable", "shunt_unreadable", true, false);
             finishCycle();
@@ -773,6 +816,7 @@ void runPollCycle() {
     if (pollState == POLL_PV_GAP) {
         if (millis() - pvGapStartMs < 200u) return;
         if (!beginPzemTx(Serial2, energy::Read::Pv, ENERGY_PV_ADDR, kPvDirection, &pvDiag, false, pollTx)) {
+            pvNoteFailure();
             publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::Pv, pollTx.reply,
                              "invalid_read", pollTx.reply.error ? pollTx.reply.error : "tx_failed", true, false);
             finishCycle();
@@ -789,6 +833,7 @@ void runPollCycle() {
         if (meterShuntAmps == 0u || pollTx.reply.error ||
             !energy::decodePv(pollTx.reply.frame, pollTx.reply.size, ENERGY_PV_ADDR,
                               sample, kPvShuntAmps, meterShuntAmps)) {
+            if (pollTx.reply.error) pvNoteFailure();
             publishPzemError("pv", pvDiag, ENERGY_PV_ADDR, energy::Read::Pv, pollTx.reply,
                              "invalid_read", "out_of_range", true, false);
             finishCycle();
@@ -806,6 +851,7 @@ void runPollCycle() {
             return;
         }
         recordSuccess(pvDiag, pollTx.reply.frame[0], sample, pollTx.reply.rttMs);
+        pvFailStreak = 0;
         char payload[192];
         const int encoded = energy::encodePv(sample, payload, sizeof(payload));
         if (encoded > 0 && encoded < static_cast<int>(sizeof(payload))) {
@@ -1227,6 +1273,10 @@ void printDiag() {
                       static_cast<unsigned>(pvDiag.lastOvAlarm),
                       static_cast<unsigned>(pvDiag.lastUvAlarm));
     }
+    if (pvRecoveryCount > 0u) {
+        Serial.printf("  Auto-recovery UART2: %lux (re-init RX=%d TX=%d)\n",
+                      static_cast<unsigned long>(pvRecoveryCount), activePvRx(), activePvTx());
+    }
     if (pvDiag.timeoutCount > 0 && pvDiag.okCount == 0) {
         Serial.println("  [HINT PV] Timeout terus! Cek: (1) Catu 5V eksternal di port RS485 PZEM-017,");
         Serial.printf("            (2) DC input >=7V atau micro-USB 5V, (3) A<->A & B<->B, (4) TX%d->TXD/IN & RX%d<-RXD/OUT.\n",
@@ -1339,6 +1389,7 @@ void probePvCli(uint8_t addr) {
         return;
     }
     recordSuccess(pvDiag, reply.frame[0], sample, reply.rttMs);
+    pvFailStreak = 0;
     char payload[192];
     energy::encodePv(sample, payload, sizeof(payload));
     const uint16_t meterShuntAmps = energy::shuntCodeRatedAmps(pvDiag.lastShuntCode);

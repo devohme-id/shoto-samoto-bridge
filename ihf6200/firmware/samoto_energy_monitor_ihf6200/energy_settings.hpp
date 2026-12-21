@@ -59,12 +59,12 @@ static_assert(ENERGY_GRID_ADDR >= 1 && ENERGY_GRID_ADDR <= 0xF8 &&
 #ifndef ENERGY_GRID_TX
 #define ENERGY_GRID_TX 16
 #endif
-// Solder aktual XY-K485: RX modul <- GPIO18 (TX2 ESP32), TX modul -> GPIO19 (RX2 ESP32)
+// Default pin PV per model diambil dari profiles/<site>.h (wiring aktual tiap unit berbeda).
 #ifndef ENERGY_PV_RX
-#define ENERGY_PV_RX 19
+#define ENERGY_PV_RX kDefaultPvRx
 #endif
 #ifndef ENERGY_PV_TX
-#define ENERGY_PV_TX 18
+#define ENERGY_PV_TX kDefaultPvTx
 #endif
 // Default -1 = XY-K485 auto-direction (GPIO23 bebas); set 23 untuk transceiver manual DE + /RE.
 #ifndef ENERGY_PV_DE_PIN
